@@ -1,7 +1,11 @@
+import csv
 import functools
+import hashlib
 import io
 import os
 import re
+import zipfile
+from dataclasses import dataclass, field
 from datetime import datetime
 
 import numpy as np
@@ -34,7 +38,6 @@ reception_time = "7:00 PM"
 venue_name = "Senakunja"
 venue_address = "Dhaka Cantonment"
 rsvp_numbers = "01978-834837, 01633-579922"
-gift_note = "Blessings Only"
 
 # ---------------------------------------------------------------------------
 # Rendering setup
@@ -48,7 +51,7 @@ OUTPUT_SCALE = 2  # final card is 1600 x 2200 px
 TEXT = (50, 50, 50)
 HEADING = (120, 40, 60)  # deep rose: headings and names
 ACCENT = (180, 150, 100)  # muted gold: frame, rules, star
-REGION = (150, 982)  # Bismillah centre .. "Blessings Only" centre, in design units
+REGION = (150, 962)  # Bismillah centre .. RSVP line centre, in design units
 
 BISMILLAH_WIDTH = 360  # width of the calligraphy, in design units
 
@@ -177,10 +180,15 @@ def draw_centered_lines(p, center_x, y, lines, font, fill, line_height):
     return y
 
 
+def spaced_width(p, text, font, spacing):
+    """Width of letter-spaced text, in design units."""
+    return sum(p.textlength(ch, font) for ch in text) + spacing * (len(text) - 1)
+
+
 def draw_spaced_text(p, center_x, y, text, font, fill, spacing):
     """Draw letter-spaced text centred on center_x; returns its total width."""
     widths = [p.textlength(ch, font) for ch in text]
-    total_width = sum(widths) + spacing * (len(text) - 1)
+    total_width = spaced_width(p, text, font, spacing)
     x = center_x - total_width / 2
     for ch, width in zip(text, widths):
         p.text(x, y, ch, font, fill, anchor="lm")
@@ -207,7 +215,7 @@ def bismillah_mask(width_px):
         while True:  # BASIC layout: the text is already shaped and in visual order
             font = ImageFont.truetype(os.path.join(SCRIPT_DIR, "Amiri-Regular.ttf"), size, layout_engine=ImageFont.Layout.BASIC)
             box = font.getbbox(text)
-            if box[2] - box[0] <= width_px or size < 8:
+            if box[2] - box[0] + 4 <= width_px or size < 8:  # + the mask's 2 px margins
                 break
             size -= 2
         mask = Image.new("L", (box[2] - box[0] + 4, box[3] - box[1] + 4), 0)
@@ -285,19 +293,65 @@ def fonts(k):
         "detail": f("Lora-Regular.ttf", 21),
         "venue": f("Lora-Regular.ttf", 25),
         "rsvp": f("Lora-Regular.ttf", 20),
-        "gift": f("GreatVibes-Regular.ttf", 34),
     }
 
 
+GREETING_FONT = "GreatVibes-Regular.ttf"
+GREETING_MAX_WIDTH = 590
+
+
+def char_wrap(p, text, font, max_width):
+    """Wrap by characters (preferring the last space), for words too long to fit a line."""
+    lines, current = [], ""
+    for ch in text:
+        if current and p.textlength(current + ch, font) > max_width:
+            cut = current.rfind(" ")
+            if cut > 0:
+                lines.append(current[:cut])
+                current = current[cut + 1 :] + ch
+            else:
+                lines.append(current)
+                current = ch
+        else:
+            current += ch
+    lines.append(current)
+    return [line.strip() for line in lines if line.strip()]
+
+
+def display_name(name):
+    """Script capitals are hard to read in a row, so an ALL-CAPS name (common in
+    typed guest lists) is set in title case: "MR. & MRS. RAHMAN" -> "Mr. & Mrs. Rahman"."""
+    letters = [c for c in name if c.isalpha()]
+    if len(letters) > 3 and all(c.isupper() for c in letters):
+        return name.title()
+    return name
+
+
 def greeting_layout(p, guest_name):
-    """Font and lines for "Dear <guest>": shrinks for long names, then wraps."""
-    greeting = f"Dear {guest_name}"
+    """Font, lines and line height for "Dear <guest>".
+
+    Like Shyamal's cards: shrinks from 44 to 32 to stay on one line, then wraps.
+    Unusual names (ALL CAPS, or one very long word) keep shrinking, down to 20,
+    until they wrap to two lines, and are never drawn wider than the card."""
+    greeting = f"Dear {display_name(guest_name)}"
     size = 44
-    font = p.font("GreatVibes-Regular.ttf", size)
-    while size > 32 and p.textlength(greeting, font) > 590:
+    font = p.font(GREETING_FONT, size)
+    while size > 32 and p.textlength(greeting, font) > GREETING_MAX_WIDTH:
         size -= 2
-        font = p.font("GreatVibes-Regular.ttf", size)
-    return font, wrap_text(p, greeting, font, 590)
+        font = p.font(GREETING_FONT, size)
+    lines = wrap_text(p, greeting, font, GREETING_MAX_WIDTH)
+
+    def fits(lines):
+        return len(lines) <= 2 and all(p.textlength(line, font) <= GREETING_MAX_WIDTH for line in lines)
+
+    while size > 20 and not fits(lines):
+        size -= 2
+        font = p.font(GREETING_FONT, size)
+        lines = wrap_text(p, greeting, font, GREETING_MAX_WIDTH)
+    if any(p.textlength(line, font) > GREETING_MAX_WIDTH for line in lines):
+        lines = char_wrap(p, greeting, font, GREETING_MAX_WIDTH)
+    line_height = 38 if size >= 32 else round(size * 1.25 + 6)
+    return font, lines, line_height
 
 
 def compose(p, guest_name, y):
@@ -312,8 +366,8 @@ def compose(p, guest_name, y):
     y = draw_centered_lines(p, cx, y, bismillah_meaning, f["meaning"], TEXT, 27) + 22
 
     if guest_name:
-        font, lines = greeting_layout(p, guest_name)
-        y = draw_centered_lines(p, cx, y, lines, font, TEXT, 38) + 14
+        font, lines, line_height = greeting_layout(p, guest_name)
+        y = draw_centered_lines(p, cx, y, lines, font, TEXT, line_height) + 14
 
     lines = invitation
     if max(p.textlength(line, f["invite"]) for line in lines) > 600:
@@ -351,15 +405,12 @@ def compose(p, guest_name, y):
     y += line_height * 2 + 44
 
     # RSVP 01978-834837, 01633-579922
-    label_width = draw_spaced_text(p, -1000, y, "RSVP", f["heading"], HEADING, 2)  # measure only (off-card)
+    label_width = spaced_width(p, "RSVP", f["heading"], 2)
     numbers_width = p.textlength(rsvp_numbers, f["rsvp"])
     gap = 14
     start = cx - (label_width + gap + numbers_width) / 2
     draw_spaced_text(p, start + label_width / 2, y, "RSVP", f["heading"], HEADING, 2)
     p.text(start + label_width + gap, y, rsvp_numbers, f["rsvp"], TEXT, anchor="lm")
-    y += 44
-
-    p.text(cx, y, gift_note, f["gift"], HEADING)
     return y
 
 
@@ -369,18 +420,19 @@ def generate_card(guest_name):
     # Measure, then centre the whole block in the card's free area
     top, bottom = REGION
     height = compose(Painter(card, RENDER_SCALE, dry=True), guest_name, 0)
-    y0 = top + max(0, (bottom - top - height) / 2)
+    y0 = top + (bottom - top - height) / 2
     compose(Painter(card, RENDER_SCALE), guest_name, y0)
 
     return card.resize((DESIGN_W * OUTPUT_SCALE, DESIGN_H * OUTPUT_SCALE), Image.LANCZOS)
 
 
 # ---------------------------------------------------------------------------
-# App
+# Guest names
 # ---------------------------------------------------------------------------
 # Lora and Great Vibes cover Latin script only (incl. accents); Bangla etc. would
 # print as empty boxes, so such names are caught before generating.
 ALLOWED_EXTRA = set("‘’“”–—·•")
+MAX_NAME_CHARS = 80  # longer greetings no longer fit the card
 
 
 def clean_name(raw):
@@ -391,10 +443,231 @@ def unsupported_chars(name):
     return sorted({c for c in name if ord(c) > 0x24F and c not in ALLOWED_EXTRA})
 
 
+SCRIPTS = [("Bangla", 0x0980, 0x09FF), ("Arabic", 0x0600, 0x06FF), ("Devanagari", 0x0900, 0x097F)]
+
+
+def describe_unsupported(chars):
+    """'Bangla letters' rather than a row of loose vowel signs; other symbols are listed."""
+    for script, low, high in SCRIPTS:
+        if any(low <= ord(c) <= high for c in chars):
+            return f"{script} letters"
+    return "these characters: " + " ".join(chars)
+
+
+def md_escape(text):
+    """Show user-supplied text literally in Streamlit's markdown messages."""
+    return re.sub(r"([\\`*_{}\[\]()<>#+!|~$])", r"\\\1", str(text))
+
+
 def safe_filename(name):
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("_") or "guest"
 
 
+# ---------------------------------------------------------------------------
+# Guest list (Excel / CSV) -> many cards in one zip
+# ---------------------------------------------------------------------------
+HEADER_SCAN_ROWS = 20  # the column heading may sit below a title or a few notes
+ZIP_FOLDER = "farhana_wedding_invitations"
+
+# A batch's zip stays in memory until it's downloaded, and serving the download
+# briefly needs it again: measured server peaks were 1.17 GB for a 470 MB zip and
+# 745 MB for 250 MB. Capping each zip near 200 MB keeps the peak under the 690 MB
+# that Streamlit Community Cloud guarantees every app.
+CARD_FORMATS = {
+    "PNG": {
+        "label": "PNG · best quality",
+        "ext": "png",
+        "save": {"format": "PNG", "compress_level": 6},
+        "mb_per_card": 3.15,
+        "max_cards": 60,
+    },
+    "JPEG": {
+        "label": "JPEG · smaller files, same look",
+        "ext": "jpg",
+        "save": {"format": "JPEG", "quality": 92},  # side by side at 100%, no visible difference from PNG
+        "mb_per_card": 0.65,
+        "max_cards": 300,
+    },
+}
+
+
+def format_caption(fmt):
+    spec = CARD_FORMATS[fmt]
+    return f"About {spec['mb_per_card']:.1f} MB per card · up to {spec['max_cards']} guests per zip"
+
+
+class GuestListError(Exception):
+    """A problem with the uploaded guest list, worded for the person using the app."""
+
+
+@dataclass
+class GuestList:
+    names: list  # cleaned, drawable, unique (ignoring case), in sheet order
+    rows: list  # 1-based row number of each name
+    column: str  # the column heading as written in the file
+    sheet: str  # sheet the column was found on ("" for CSV)
+    header_row: int  # 1-based row number of the heading
+    skipped: list = field(default_factory=list)  # {"Row", "Name", "Reason"} per row without a card
+    blank_rows: int = 0  # empty cells between names
+
+
+def normalize_header(value):
+    """'  Guest   NAME ' -> 'guest name'."""
+    return " ".join(str(value).split()).casefold()
+
+
+def cell_text(value):
+    """A spreadsheet cell as a clean one-line name ('' for empty cells)."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return clean_name(str(value))
+
+
+def sheets_from_xlsx(data):
+    """[(sheet title, rows)] for every worksheet; formulas give their saved values."""
+    try:
+        from openpyxl import load_workbook
+    except ImportError as exc:  # requirements.txt installs it; this guards a bare environment
+        raise GuestListError("Reading Excel files needs the openpyxl package (see requirements.txt).") from exc
+    try:
+        workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except Exception as exc:  # corrupt, password-protected, or not really .xlsx
+        raise GuestListError(
+            "This file couldn't be opened as an Excel workbook. Please save it as .xlsx "
+            "(Excel: File → Save As → Excel Workbook) and upload it again. "
+            "Password-protected files can't be read."
+        ) from exc
+    try:
+        return [(ws.title, [list(row) for row in ws.iter_rows(values_only=True)]) for ws in workbook.worksheets]
+    finally:
+        workbook.close()
+
+
+def sheets_from_csv(data):
+    """[("", rows)] for a CSV file, whatever its encoding and delimiter."""
+    for encoding in ("utf-8-sig", "cp1252", "latin-1"):
+        try:
+            text = data.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    try:
+        dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
+    except csv.Error:  # a single column has no delimiter to find
+        dialect = csv.excel
+    return [("", list(csv.reader(io.StringIO(text), dialect)))]
+
+
+def read_guest_list(data, filename, column):
+    """Find `column` (by its heading, ignoring case and extra spaces) on any sheet
+    of an .xlsx or .csv file and collect the guest names below it.
+    Raises GuestListError with a message for the person using the app."""
+    column = clean_name(column or "")
+    if not column:
+        raise GuestListError("Please enter the guest column name.")
+    if not data:
+        raise GuestListError("The uploaded file is empty.")
+    extension = os.path.splitext(filename or "")[1].lower()
+    if extension == ".xlsx":
+        sheets = sheets_from_xlsx(data)
+    elif extension == ".csv":
+        sheets = sheets_from_csv(data)
+    else:
+        raise GuestListError("Please upload the guest list as an Excel (.xlsx) or CSV (.csv) file.")
+
+    wanted = normalize_header(column)
+    for sheet, rows in sheets:
+        for r, row in enumerate(rows[:HEADER_SCAN_ROWS]):
+            for c, value in enumerate(row):
+                if value is not None and normalize_header(value) == wanted:
+                    return collect_names(rows, r, c, str(value).strip(), sheet)
+
+    headings = []
+    for sheet, rows in sheets:
+        first = next((row for row in rows[:HEADER_SCAN_ROWS] if any(cell_text(v) for v in row)), [])
+        headings += [cell_text(v) for v in first if cell_text(v)]
+    headings = list(dict.fromkeys(headings))[:15]
+    found = ", ".join(f"“{h}”" for h in headings) if headings else "none (the file looks empty)"
+    raise GuestListError(f"Couldn't find a column called “{column}”. Column headings in this file: {found}.")
+
+
+def collect_names(rows, header_index, column_index, heading, sheet):
+    names, name_rows, skipped, first_seen = [], [], [], {}
+    blank_rows = pending_blanks = 0
+    for row_number, row in enumerate(rows[header_index + 1 :], start=header_index + 2):
+        name = cell_text(row[column_index] if column_index < len(row) else None)
+        if not name:
+            pending_blanks += 1
+            continue
+        blank_rows += pending_blanks  # count gaps between names, not empty rows at the end
+        pending_blanks = 0
+        if normalize_header(name) == normalize_header(heading):
+            continue  # the heading repeated further down the sheet
+        bad = unsupported_chars(name)
+        key = name.casefold()
+        if bad:
+            reason = f"Use English letters (the card's fonts can't draw {describe_unsupported(bad)})"
+        elif len(name) > MAX_NAME_CHARS:
+            reason = f"Longer than {MAX_NAME_CHARS} characters, so it won't fit on the card"
+        elif key in first_seen:
+            reason = f"Same name as row {first_seen[key]}"
+        else:
+            first_seen[key] = row_number
+            names.append(name)
+            name_rows.append(row_number)
+            continue
+        skipped.append({"Row": row_number, "Name": name, "Reason": reason})
+
+    if not names:
+        hint = " If the names come from formulas, open the file in Excel and save it once, then upload it again."
+        raise GuestListError(f"No guest names found under “{heading}”." + ("" if skipped else hint))
+    return GuestList(names, name_rows, heading, sheet, header_index + 1, skipped, blank_rows)
+
+
+def encode_card(card, fmt):
+    buffer = io.BytesIO()
+    card.save(buffer, **CARD_FORMATS[fmt]["save"])
+    return buffer.getvalue()
+
+
+def zip_entry_names(names, extension):
+    """One file name per guest, unique even when two names clean to the same text."""
+    used, entries = set(), []
+    for name in names:
+        base = safe_filename(name)
+        entry, n = f"{base}.{extension}", 2
+        while entry.casefold() in used:
+            entry, n = f"{base}_{n}.{extension}", n + 1
+        used.add(entry.casefold())
+        entries.append(entry)
+    return entries
+
+
+def build_cards_zip(names, fmt, on_progress=None):
+    """Every guest's card in one zip, in list order.
+    Returns (zip bytes, number of cards, failures as {"Name", "Reason"})."""
+    spec = CARD_FORMATS[fmt]
+    buffer, failures, count = io.BytesIO(), [], 0
+    # Images are already compressed, so they're stored rather than deflated again
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        for i, (name, entry) in enumerate(zip(names, zip_entry_names(names, spec["ext"])), start=1):
+            if on_progress:
+                on_progress(i, len(names), name)
+            try:
+                data = encode_card(generate_card(name), fmt)
+            except Exception as exc:  # one bad card shouldn't cost the whole batch
+                failures.append({"Name": name, "Reason": f"Couldn't draw this card ({exc})"})
+                continue
+            archive.writestr(f"{ZIP_FOLDER}/{entry}", data)
+            count += 1
+    return buffer.getvalue(), count, failures
+
+
+# ---------------------------------------------------------------------------
+# App
+# ---------------------------------------------------------------------------
 @st.cache_data(show_spinner=False, max_entries=16)
 def render_card_files(guest_name):
     """Card as a full-size PNG (download) and a light JPEG (on-screen preview).
@@ -407,40 +680,171 @@ def render_card_files(guest_name):
     return png.getvalue(), preview.getvalue()
 
 
-st.title("💍 Farhana's Wedding Reception Card Generator")
-st.markdown("Type a guest's name and download a personalized card.")
-
-with st.form("card_form", border=False):
-    guest_input = st.text_input("Guest Name", placeholder="e.g. Mr. Rahim Uddin", max_chars=80)
-    submitted = st.form_submit_button("Generate Card", type="primary", use_container_width=True)
-
-if submitted:
-    name = clean_name(guest_input)
-    bad = unsupported_chars(name)
-    if not name:
-        st.warning("Please enter the guest name to generate a personalized card.")
-    elif bad:
-        st.warning(
-            "Please type the name in English letters. The card's fonts can't draw: "
-            + " ".join(bad)
+def single_guest_tab():
+    with st.form("card_form", border=False):
+        guest_input = st.text_input(
+            "Guest Name", placeholder="e.g. Mr. Rahim Uddin", max_chars=MAX_NAME_CHARS, key="guest_name"
         )
-    else:
-        with st.spinner("Designing the card..."):
-            png, preview = render_card_files(name)
-        st.session_state["card"] = {"guest": name, "png": png, "preview": preview}
+        submitted = st.form_submit_button("Generate Card", type="primary", use_container_width=True)
 
-card = st.session_state.get("card")
-if card:
+    if submitted:
+        name = clean_name(guest_input)
+        bad = unsupported_chars(name)
+        if not name:
+            st.warning("Please enter the guest name to generate a personalized card.")
+        elif bad:
+            st.warning(
+                f"Please type the name in English letters. The card's fonts can't draw {describe_unsupported(bad)}."
+            )
+        else:
+            with st.spinner("Designing the card..."):
+                png, preview = render_card_files(name)
+            st.session_state["card"] = {"guest": name, "png": png, "preview": preview}
+
+    card = st.session_state.get("card")
+    if card:
+        st.download_button(
+            "⬇️ Download PNG",
+            card["png"],
+            file_name=f"farhana_wedding_invitation_{safe_filename(card['guest'])}.png",
+            mime="image/png",
+            type="primary",
+            use_container_width=True,
+            key="download_png",
+        )
+        st.image(card["preview"], caption=card["guest"], use_column_width=True)
+
+
+def generate_batch(upload, column, fmt):
+    """Read the guest list, draw every card into a zip, and keep it in the session."""
+    data = upload.getvalue()
+    key = (hashlib.sha256(data).hexdigest(), normalize_header(column), fmt)
+    previous = st.session_state.get("batch")
+    if previous and previous["key"] == key:
+        return  # same file, column and format: the zip below is already up to date
+    # A new request replaces the last result, even if it fails: no stale zip under an
+    # error message, and the old zip's memory is freed before the next one is built.
+    st.session_state.pop("batch", None)
+
+    try:
+        guests = read_guest_list(data, upload.name, column)
+    except GuestListError as exc:
+        st.error(md_escape(exc))
+        return
+    limit = CARD_FORMATS[fmt]["max_cards"]
+    if len(guests.names) > limit:
+        other = next(k for k in CARD_FORMATS if k != fmt)
+        tip = (
+            f" Choose {other} (up to {CARD_FORMATS[other]['max_cards']} cards) or split the list into smaller files."
+            if CARD_FORMATS[other]["max_cards"] > limit
+            else " Please split the list into smaller files."
+        )
+        st.error(f"This list has {len(guests.names)} guests, and a {fmt} batch can hold up to {limit} cards." + tip)
+        return
+
+    progress = st.progress(0.0, text="Preparing the cards...")
+
+    def on_progress(i, total, name):
+        progress.progress((i - 1) / total, text=f"Designing card {i} of {total}: {md_escape(name)}")
+
+    zip_bytes, count, failures = build_cards_zip(guests.names, fmt, on_progress)
+    row_of = dict(zip(guests.names, guests.rows))
+    failures = [{"Row": row_of.get(f["Name"]), **f} for f in failures]
+    progress.empty()
+    if not count:
+        st.error("None of the cards could be drawn. Please try again.")
+        return
+
+    first = guests.names[0]
+    preview = render_card_files(first)[1]
+    stem = os.path.splitext(upload.name)[0]
+    st.session_state["batch"] = {
+        "key": key,
+        "zip": zip_bytes,
+        "count": count,
+        "fmt": fmt,
+        "file_name": f"farhana_wedding_invitations_{safe_filename(stem)}_{count}_cards.zip",
+        "source": upload.name,
+        "column": guests.column,
+        "sheet": guests.sheet,
+        "skipped": sorted(guests.skipped + failures, key=lambda r: r["Row"] or 0),
+        "blank_rows": guests.blank_rows,
+        "preview": preview,
+        "first": first,
+    }
+
+
+def guest_list_tab():
+    st.markdown(
+        "Upload the guest list and choose the column that holds the names. "
+        "Each guest gets their own card, and you download them all in one zip file."
+    )
+    with st.form("batch_form", border=False):
+        upload = st.file_uploader(
+            "Guest list (Excel)",
+            type=["xlsx", "csv"],
+            key="guest_file",
+            help="An Excel workbook (.xlsx) or a CSV file with one guest per row.",
+        )
+        column = st.text_input(
+            "Guest column name",
+            value="Guest Name",
+            max_chars=100,
+            key="guest_column",
+            help="The heading of the column with the guest names, as written in the file. "
+            "Capital letters and extra spaces don't matter.",
+        )
+        fmt = st.radio(
+            "Card format",
+            list(CARD_FORMATS),
+            format_func=lambda k: CARD_FORMATS[k]["label"],
+            captions=[format_caption(k) for k in CARD_FORMATS],
+            key="batch_format",
+        )
+        submitted = st.form_submit_button("Generate All Cards", type="primary", use_container_width=True)
+
+    if submitted:
+        if upload is None:
+            st.warning("Please upload the guest list (.xlsx or .csv) first.")
+        else:
+            generate_batch(upload, column, fmt)
+
+    batch = st.session_state.get("batch")
+    if not batch:
+        return
+    where = f"the “{md_escape(batch['column'])}” column"
+    if batch["sheet"]:
+        where += f" on sheet “{md_escape(batch['sheet'])}”"
+    cards = "card is" if batch["count"] == 1 else "cards are"
+    st.success(f"{batch['count']} {cards} ready: guest names from {where} of {md_escape(batch['source'])}.")
     st.download_button(
-        "⬇️ Download PNG",
-        card["png"],
-        file_name=f"farhana_wedding_invitation_{safe_filename(card['guest'])}.png",
-        mime="image/png",
+        f"⬇️ Download all {batch['count']} cards (ZIP)",
+        batch["zip"],
+        file_name=batch["file_name"],
+        mime="application/zip",
         type="primary",
         use_container_width=True,
-        key="download_png",
+        key="download_zip",
     )
-    st.image(card["preview"], caption=card["guest"], use_column_width=True)
+    if batch["blank_rows"]:
+        cells = "cell was" if batch["blank_rows"] == 1 else "cells were"
+        st.caption(f"{batch['blank_rows']} empty {cells} left out (between the names).")
+    skipped = batch["skipped"]
+    if skipped:
+        rows = "row was" if len(skipped) == 1 else "rows were"
+        with st.expander(f"⚠️ {len(skipped)} {rows} skipped: see why", expanded=True):
+            st.dataframe(skipped, use_container_width=True, hide_index=True)
+    st.image(batch["preview"], caption=f"First card: {batch['first']}", use_column_width=True)
+
+
+st.title("💍 Farhana's Wedding Reception Card Generator")
+st.markdown("Create a personalized card for one guest, or for your whole guest list at once.")
+
+single_tab, list_tab = st.tabs(["✉️ Single guest", "📋 Guest list (Excel)"])
+with single_tab:
+    single_guest_tab()
+with list_tab:
+    guest_list_tab()
 
 # Footer
 st.markdown("---")

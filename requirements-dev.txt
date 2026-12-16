@@ -1,0 +1,8 @@
+# Everything the apps need, plus the test tools.
+#   pip install -r requirements-dev.txt
+#   pytest                 # whole suite (browser tests skip if Playwright isn't set up)
+#   pytest -m "not e2e"    # skip the browser tests
+# Browser tests use Chrome if it's installed; otherwise run: playwright install chromium
+-r requirements.txt
+pytest>=8
+playwright>=1.44
