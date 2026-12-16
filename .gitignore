@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/.streamlit-e2e.log
