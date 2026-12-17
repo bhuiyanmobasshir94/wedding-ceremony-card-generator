@@ -8,7 +8,7 @@ Streamlit apps that make personalized wedding invitation cards.
 | `shyamal-app.py` | Shyamal & Tropa's cards (two templates) |
 | `shyamal-invitation-app.py` | Shyamal & Tropa's web invitation (`shyamal-invitation/`) |
 | `farhana-app.py` | Farhana Farin's wedding reception cards (bride's side) |
-| `farhana-invitation/` | Farhana's web invitation, live at <https://farhana-farin.netlify.app> |
+| `farhana-invitation/` | Farhana's web invitation: version 1 at <https://farhana-farin.netlify.app>, version 2 at <https://farhana-farin.netlify.app/v2/> |
 
 ## Farhana's card generator
 
@@ -40,6 +40,27 @@ then: Surah Ar-Rum 30:21 under a mihrab, a countdown in eight-pointed stars, the
   at the bottom of `index.html`.
 - **Redeploying:** drag the `farhana-invitation` folder onto the project's Deploys page on Netlify,
   or run `npx netlify-cli deploy --prod --dir farhana-invitation --site farhana-farin`.
+  This publishes both versions.
+
+### Version 2 (`farhana-invitation/v2/`, live at `/v2/`)
+
+Same theme and content, slower and more cinematic, with more to do:
+
+- **The opening:** tap the seal and a gold ring fills, the wax seal cracks and falls, the latch
+  lifts, and the heavy doors swing inward while warm light and dust spill out and the view moves
+  in. About 6 seconds, with a Skip button. Soft chimes are made in the browser (no audio files),
+  with a mute button that the browser remembers.
+- **One motion system:** the curves and lengths at the top of the stylesheet drive every
+  animation: doors, petals, reveals, countdown, sparkles.
+- **Interactive moments:** the guest's name writes itself in, the verse arrives word by word, the
+  henna dividers draw themselves, guests light three lanterns in the dusk sky, light a lamp for
+  the bride's late father (set `memorial.enabled: false` in `CONFIG` to remove that section), say
+  Ameen, and send a dua or wish.
+- **Duas & wishes:** the form uses Netlify Forms (form detection is on for the project). Messages
+  appear under Forms → `wishes` on Netlify, with the guest's name, whether they'll come, and the
+  name from their personal link. Netlify's spam filter is automatic, so check the Spam list now
+  and then for genuine messages. Turn on email notifications under Forms → Submission
+  notifications.
 - **"Powered by Netlify" badge:** new free-plan projects show it. Turn it off under
   Project configuration → General → Powered by Netlify badge, if the plan allows it. The page
   leaves room for it at the bottom either way.
@@ -59,5 +80,7 @@ available.
 To run the invitation's tests against the live site instead of a local copy:
 
 ```bash
-INVITATION_URL=https://farhana-farin.netlify.app/ pytest tests/test_farhana_invitation.py
+INVITATION_URL=https://farhana-farin.netlify.app/ pytest tests/test_farhana_invitation.py tests/test_farhana_invitation_v2.py
 ```
+
+(The tests catch the dua form's request in the browser, so they never post a real message.)

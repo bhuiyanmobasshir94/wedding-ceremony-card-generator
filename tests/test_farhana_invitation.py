@@ -1,14 +1,9 @@
-"""Farhana's web invitation (farhana-invitation/) in a real browser.
+"""Farhana's web invitation, version 1 (farhana-invitation/index.html), in a real browser.
 
 By default the folder is served locally. To check the deployed site instead:
     INVITATION_URL=https://farhana-farin.netlify.app/ pytest tests/test_farhana_invitation.py
 """
-import functools
-import http.server
-import os
 import re
-import shutil
-import threading
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
@@ -18,88 +13,13 @@ import pytest
 from conftest import REPO
 
 pytestmark = pytest.mark.e2e
-sync_api = pytest.importorskip("playwright.sync_api")
+pytest.importorskip("playwright.sync_api")
 
 SITE = REPO / "farhana-invitation"
 LIVE_URL = "https://farhana-farin.netlify.app/"
 START_UTC = datetime(2026, 12, 28, 13, 0, tzinfo=timezone.utc)  # 7:00 PM in Dhaka (UTC+6)
 AYAH = "وَمِنْ آيَاتِهِ أَنْ خَلَقَ لَكُم مِّنْ أَنفُسِكُمْ أَزْوَاجًا لِّتَسْكُنُوا إِلَيْهَا وَجَعَلَ بَيْنَكُم مَّوَدَّةً وَرَحْمَةً"
 DUA = "بَارَكَ اللَّهُ لَكُمَا وَبَارَكَ عَلَيْكُمَا وَجَمَعَ بَيْنَكُمَا فِي خَيْرٍ"
-
-
-@pytest.fixture(scope="module")
-def site_url():
-    if os.environ.get("INVITATION_URL"):
-        yield os.environ["INVITATION_URL"].rstrip("/") + "/"
-        return
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
-
-    handler = functools.partial(Quiet, directory=str(SITE))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_address[1]}/"
-    server.shutdown()
-
-
-@pytest.fixture(scope="module")
-def chrome():
-    path = os.environ.get("CHROME_PATH") or shutil.which("google-chrome") or shutil.which("chromium")
-    with sync_api.sync_playwright() as pw:
-        try:
-            browser = pw.chromium.launch(executable_path=path, args=["--no-sandbox"]) if path else pw.chromium.launch()
-        except Exception as exc:
-            pytest.skip(f"no browser for Playwright: {exc}")
-        yield browser
-        browser.close()
-
-
-class Page:
-    """A fresh browser page on the invitation, recording console errors and failed requests."""
-
-    def __init__(self, chrome, url, viewport=(390, 844), **context_args):
-        self.context = chrome.new_context(
-            viewport={"width": viewport[0], "height": viewport[1]}, accept_downloads=True, **context_args
-        )
-        self.page = self.context.new_page()
-        self.errors = []
-        self.page.on("pageerror", lambda e: self.errors.append(f"pageerror: {e}"))
-        self.page.on("console", lambda m: m.type == "error" and self.errors.append(f"console: {m.text}"))
-        self.page.on(
-            "requestfailed",
-            lambda r: r.url.startswith(url.split("?")[0]) and self.errors.append(f"failed: {r.url} {r.failure}"),
-        )
-        self.base = url
-
-    def open(self, query="", clock=None):
-        if clock:
-            self.page.clock.set_fixed_time(clock)
-        self.page.goto(self.base + query)
-        self.page.wait_for_load_state("load")
-        return self.page
-
-    def open_invitation(self):
-        self.page.click("#openBtn", force=True)  # the seal "breathes", so it never holds still
-        self.page.wait_for_function("!document.body.classList.contains('locked')", timeout=5000)
-        return self.page
-
-    def close(self):
-        self.context.close()
-
-
-@pytest.fixture
-def make_page(chrome, site_url):
-    pages = []
-
-    def make(**kwargs):
-        p = Page(chrome, site_url, **kwargs)
-        pages.append(p)
-        return p
-
-    yield make
-    for p in pages:
-        p.close()
 
 
 # --- files ---------------------------------------------------------------------
@@ -150,8 +70,9 @@ def test_link_preview_tags():
 
 def test_site_folder_holds_only_what_is_published():
     assert sorted(p.name for p in SITE.iterdir()) == [
-        "apple-touch-icon.png", "bismillah.png", "favicon.png", "floral.jpg", "index.html", "og-image.jpg",
+        "apple-touch-icon.png", "bismillah.png", "favicon.png", "floral.jpg", "index.html", "og-image.jpg", "v2",
     ]
+    assert sorted(p.name for p in (SITE / "v2").iterdir()) == ["index.html"]
 
 
 # --- opening -------------------------------------------------------------------
