@@ -1,0 +1,23 @@
+# Farhana's invitation (site/) and its tiny wishes backend (netlify/functions/).
+# Deploy this folder as it is: Netlify installs @netlify/blobs and bundles the function.
+[build]
+  publish = "site"
+  command = ""
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+# The family's page for reading the wishes: never indexed, framed or cached.
+[[headers]]
+  for = "/family/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    X-Frame-Options = "DENY"
+    Cache-Control = "no-store"
