@@ -42,18 +42,36 @@
     </script>
 
     <style>
+      /* --glow (0..1) lights a lantern; it is inherited into the reusable drawing */
+      @property --glow {
+        syntax: "<number>";
+        inherits: true;
+        initial-value: 1;
+      }
+      /* ================= Motion system =================
+         Every animation on the page uses these curves and lengths, so the
+         doors, petals, reveals, countdown and sparkles share one rhythm. */
       :root {
+        --ease: cubic-bezier(0.22, 0.61, 0.36, 1); /* things that arrive and settle */
+        --ease-io: cubic-bezier(0.65, 0.05, 0.36, 1); /* things that travel */
+        --ease-door: cubic-bezier(0.5, 0.02, 0.16, 1); /* heavy: slow to start, soft to land */
+        --ease-fall: cubic-bezier(0.55, 0, 0.9, 0.45); /* gravity */
+        --t1: 280ms; /* quick response */
+        --t2: 700ms; /* small moves */
+        --t3: 1200ms; /* reveals */
+        --t4: 2400ms; /* drawing, writing */
+        --t-door: 4000ms; /* the doors */
+        --stagger: 120ms;
+
         --blush: #fbf0ec;
-        --blush-2: #f5ddd6;
         --rose: #e7a69d;
         --rose-deep: #b9566a;
-        --maroon: #78283c; /* names & headings, as on the card */
+        --maroon: #78283c;
         --plum: #3d1832;
         --ink: #3b3131;
         --muted: #6e5856;
-        --gold: #b4966a; /* the card's frame & rule gold */
+        --gold: #b4966a;
         --gold-2: #c8a35a;
-        --sage: #87a690;
         --ivory: #fffaf3;
         --foil: linear-gradient(180deg, #d1a650 0%, #aa7a2c 44%, #e2bd6a 62%, #8c5c1f 100%);
         --serif: "Lora", Georgia, "Times New Roman", serif;
@@ -64,7 +82,7 @@
         box-sizing: border-box;
       }
       [hidden] {
-        display: none !important; /* beats display:flex etc. on hidden elements */
+        display: none !important;
       }
       html {
         -webkit-text-size-adjust: 100%;
@@ -76,7 +94,6 @@
         color: var(--ink);
         line-height: 1.6;
         background-color: var(--blush);
-        /* soft watercolour washes + a faint eight-pointed-star lattice */
         background-image:
           radial-gradient(60vmax 40vmax at 12% 8%, rgba(242, 196, 184, 0.5), transparent 70%),
           radial-gradient(50vmax 40vmax at 92% 40%, rgba(240, 206, 196, 0.45), transparent 70%),
@@ -95,36 +112,42 @@
       a {
         color: inherit;
       }
-      button {
+      button,
+      input,
+      textarea {
         font: inherit;
       }
       :focus-visible {
         outline: 2px solid var(--rose-deep);
         outline-offset: 3px;
       }
-      .sr-only {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip: rect(0 0 0 0);
-        white-space: nowrap;
-      }
 
       /* ---------- shared pieces ---------- */
       .bism {
         aspect-ratio: 1400 / 202;
         background: var(--foil);
+        background-size: 100% 100%;
         -webkit-mask: url(bismillah.png) center / contain no-repeat;
         mask: url(bismillah.png) center / contain no-repeat;
-        filter: drop-shadow(0 1px 0 rgba(120, 70, 40, 0.18));
+        position: relative;
       }
-      .foil {
-        background: var(--foil);
-        -webkit-background-clip: text;
-        background-clip: text;
-        -webkit-text-fill-color: transparent;
-        color: var(--gold);
+      /* a sheen that passes over the gold once */
+      .bism::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(100deg, transparent 35%, rgba(255, 248, 225, 0.95) 50%, transparent 65%);
+        background-size: 260% 100%;
+        background-position: 130% 0;
+      }
+      .shine .bism::after,
+      .bism.shine::after {
+        animation: sheen var(--t4) var(--ease-io) forwards;
+      }
+      @keyframes sheen {
+        to {
+          background-position: -130% 0;
+        }
       }
       .eyebrow {
         margin: 0 0 6px;
@@ -165,36 +188,80 @@
         height: 15px;
         fill: currentColor;
       }
+      .lede {
+        margin: 10px auto 0;
+        max-width: 420px;
+        font-style: italic;
+        color: var(--muted);
+      }
+      .hint {
+        margin: 10px 0 0;
+        font-size: 12px;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: var(--gold);
+        animation: breatheText 3.2s var(--ease-io) infinite;
+      }
+      @keyframes breatheText {
+        50% {
+          opacity: 0.45;
+        }
+      }
+
+      /* Henna lines draw themselves, as if being applied */
       .henna {
         width: min(260px, 70vw);
         height: auto;
         margin: 0 auto;
         color: #9b4a45;
-        opacity: 0.78;
+        opacity: 0.8;
+      }
+      .js .henna {
+        stroke-dasharray: 1;
+        stroke-dashoffset: 1;
+        fill-opacity: 0;
+        transition:
+          stroke-dashoffset var(--t4) var(--ease-io),
+          fill-opacity var(--t3) var(--ease) var(--t3);
+      }
+      .js .in .henna,
+      .js .henna.in {
+        stroke-dashoffset: 0;
+        fill-opacity: 1;
       }
 
-      /* ---------- the opening: an arched jali window, sealed ---------- */
+      /* ================= The opening =================
+         A sealed doorway in a fixed ivory-and-gold frame. On a tap the seal gives a
+         little, the doors swing inward in one weighted movement (the wax seal parts
+         along the seam, each half travelling with its door), soft light and the card
+         wait beyond, the view moves through the doorway, and the page takes over. */
+      @property --shade {
+        syntax: "<number>";
+        inherits: true;
+        initial-value: 0;
+      }
       .gate {
         display: none;
       }
       .js .gate {
-        --gw: min(100vw, calc(100svh * 0.5625)); /* the portrait card's width */
+        --gw: min(100vw, calc(100svh * 0.5625));
         position: fixed;
         inset: 0;
         z-index: 40;
         display: grid;
         place-items: center;
-        background: #f1ddd6;
-        transition:
-          opacity 0.9s ease 1.05s,
-          visibility 0s linear 2s;
+        overflow: hidden;
+        background: #efd9d2;
+        transition: opacity 900ms var(--ease);
       }
-      .gate.open {
+      .gate.s-fade {
         opacity: 0;
-        visibility: hidden;
         pointer-events: none;
       }
-      .gate-card {
+      .gate.gone {
+        display: none;
+      }
+      .gate-stage {
         position: relative;
         width: var(--gw);
         height: 100svh;
@@ -203,12 +270,11 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        /* (% padding would follow the window's width, not this card's) */
         padding: max(13svh, 64px) calc(var(--gw) * 0.1) max(9svh, 40px);
         box-shadow: 0 0 60px rgba(120, 60, 60, 0.25);
-        overflow: hidden;
+        overflow: hidden; /* on wide screens the doorway stays inside the invitation's column */
       }
-      .gate-card .bism {
+      .gate-stage .bism {
         width: min(62%, 300px);
         flex: none;
       }
@@ -221,76 +287,205 @@
         color: var(--gold);
       }
       .gate-dear {
-        margin: 0 0 10px;
+        margin: 0 0 14px;
         max-width: 100%;
         font-family: var(--script);
         font-size: clamp(24px, calc(var(--gw) * 0.074), 32px);
-        line-height: 1.15;
+        line-height: 1.2;
         color: var(--maroon);
         text-align: center;
         overflow-wrap: anywhere;
       }
-      .doors {
+      /* handwriting: the words are uncovered left to right */
+      .ink {
+        display: inline-block;
+        padding: 0 0.12em;
+      }
+      .js .ink {
+        clip-path: inset(-20% 100% -20% 0);
+      }
+      .js .write .ink,
+      .js .ink.write {
+        clip-path: inset(-20% 0 -20% 0);
+        transition: clip-path var(--t4) var(--ease-io);
+      }
+      .gate-stage .bism,
+      .salaam,
+      .gate-dear,
+      .tap {
+        transition: opacity var(--t2) var(--ease);
+      }
+      .gate.s-push .gate-stage .bism,
+      .gate.s-push .salaam,
+      .gate.s-push .gate-dear,
+      .gate.s-push .tap {
+        opacity: 0;
+      }
+
+      /* the doorway: it is what the view moves into */
+      .portal {
         position: relative;
-        width: min(calc(var(--gw) * 0.6), 320px, calc((100svh - 290px) * 0.5714));
+        width: min(calc(var(--gw) * 0.6), 320px, calc((100svh - 300px) * 0.5714));
         min-width: 150px;
         aspect-ratio: 400 / 700;
-        perspective: 1500px;
         flex: none;
+        transform-origin: 50% 50%;
+        transition: transform 2000ms var(--ease-io);
       }
-      .door {
+      .gate.s-push .portal {
+        transform: translate(var(--px, 0px), var(--py, 0px)) scale(var(--ps, 2));
+      }
+      .opening {
+        position: absolute;
+        inset: 0;
+        -webkit-clip-path: url(#archClip);
+        clip-path: url(#archClip);
+        perspective: 820px;
+        perspective-origin: 50% 52%;
+      }
+      /* beyond the doors: soft light, and the card waiting */
+      .beyond {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(ellipse 95% 75% at 50% 46%, #fffaf3 0%, #fbeade 48%, #f1cdc2 100%);
+      }
+      .beyond::after {
+        content: ""; /* the recess: a little depth inside the frame */
+        position: absolute;
+        inset: 0;
+        box-shadow: inset 0 0 34px 6px rgba(110, 50, 55, 0.28);
+      }
+      .ghost-card {
+        position: absolute;
+        left: 50%;
+        top: 53%;
+        width: 70%;
+        aspect-ratio: 9 / 16;
+        transform: translate(-50%, -50%);
+        background: #fbf3ef url(floral.jpg) center / cover no-repeat;
+        border-radius: 2px;
+        box-shadow: 0 11px 23px -8px rgba(120, 50, 55, 0.45);
+      }
+      .ghost-card::before {
+        content: "";
+        position: absolute;
+        inset: 7.4%;
+        border: 0.7px solid var(--gold); /* ≈ the card's 1.5px once the view has moved in */
+      }
+      .beyond .glow {
+        position: absolute;
+        inset: -10%;
+        background: radial-gradient(ellipse 55% 45% at 50% 46%, rgba(255, 249, 232, 0.95), rgba(255, 242, 220, 0.45) 50%, rgba(255, 242, 220, 0) 78%);
+        opacity: 0;
+        transition: opacity 2600ms var(--ease) 400ms;
+      }
+      .gate.s-open .beyond .glow {
+        opacity: 1;
+      }
+      .mote {
+        position: absolute;
+        bottom: -4%;
+        left: var(--x);
+        width: var(--z);
+        height: var(--z);
+        border-radius: 50%;
+        background: #fff6d8;
+        box-shadow: 0 0 5px 1px rgba(255, 230, 170, 0.7);
+        opacity: 0;
+        animation: rise var(--dur) linear var(--delay) infinite;
+      }
+      @keyframes rise {
+        12% {
+          opacity: 0.7;
+        }
+        88% {
+          opacity: 0.45;
+        }
+        100% {
+          opacity: 0;
+          transform: translate(var(--drift), -105%);
+        }
+      }
+      /* the two door leaves, hinged at the frame */
+      .leaf {
         position: absolute;
         top: 0;
         height: 100%;
         width: 50%;
-        transition: transform 1.7s cubic-bezier(0.62, 0.03, 0.24, 1);
-        filter: drop-shadow(0 6px 10px rgba(110, 50, 50, 0.25));
         cursor: pointer;
+        transition: transform 2800ms var(--ease-door);
       }
-      .door svg {
-        width: 100%;
-        height: 100%;
-        overflow: visible;
-      }
-      .door.left {
-        left: 0;
-        transform-origin: left center;
-      }
-      .door.right {
-        right: 0;
-        transform-origin: right center;
-      }
-      .gate.open .door.left {
-        transform: rotateY(-112deg);
-      }
-      .gate.open .door.right {
-        transform: rotateY(112deg);
-      }
-      .seal {
+      .leaf > svg {
         position: absolute;
-        left: 50%;
-        top: 55%;
-        width: 40%;
-        aspect-ratio: 1;
-        transform: translate(-50%, -50%);
-        border: 0;
-        padding: 0;
-        border-radius: 50%;
-        cursor: pointer;
-        background: none;
-        animation: breathe 2.8s ease-in-out infinite;
-        transition:
-          transform 0.7s ease,
-          opacity 0.6s ease;
-        -webkit-tap-highlight-color: transparent;
-      }
-      .seal svg {
+        inset: 0;
         width: 100%;
         height: 100%;
         overflow: visible;
-        filter: drop-shadow(0 4px 6px rgba(80, 20, 30, 0.35));
+        --shade: 0;
+        transition: --shade 2800ms var(--ease-door);
       }
-      .seal .mono {
+      .leaf.left {
+        left: 0;
+        transform-origin: 0 50%;
+      }
+      .leaf.right {
+        right: 0;
+        transform-origin: 100% 50%;
+      }
+      .gate.s-open .leaf.left {
+        transform: rotateY(74deg);
+      }
+      .gate.s-open .leaf.right {
+        transform: rotateY(-74deg);
+      }
+      .gate.s-open .leaf > svg {
+        --shade: 0.62; /* turning away from the light */
+      }
+      /* the wax seal sits across the seam; each door carries half of it */
+      .seal-half {
+        position: absolute;
+        top: 57.5%;
+        width: 80%;
+        aspect-ratio: 1;
+        transform: translateY(-50%);
+        filter: drop-shadow(0 3px 4px rgba(80, 20, 30, 0.3));
+      }
+      .leaf.left .seal-half {
+        right: -40%;
+        clip-path: inset(-10% 50% -10% -10%);
+      }
+      .leaf.right .seal-half {
+        left: -40%;
+        clip-path: inset(-10% -10% -10% 50%);
+      }
+      .seal-half svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      .seal-half::after {
+        content: ""; /* a glint that passes over the wax when it's pressed */
+        position: absolute;
+        inset: 8%;
+        border-radius: 50%;
+        background: linear-gradient(110deg, transparent 38%, rgba(255, 246, 220, 0.75) 50%, transparent 62%);
+        background-size: 250% 100%;
+        background-position: 120% 0;
+        opacity: 0;
+      }
+      .gate.s-press .seal-half {
+        animation: sealPress 420ms var(--ease);
+      }
+      .gate.s-press .seal-half::after {
+        opacity: 1;
+        animation: sheen 900ms var(--ease-io) forwards;
+      }
+      @keyframes sealPress {
+        45% {
+          transform: translateY(-50%) scale(0.95);
+        }
+      }
+      .mono {
         position: absolute;
         inset: 0;
         display: grid;
@@ -302,33 +497,109 @@
         color: #f6dfa8;
         text-shadow: 0 1px 1px rgba(60, 10, 20, 0.5);
       }
-      .gate.open .seal {
+      /* a quiet pulse that says "tap me", and the button itself */
+      .halo {
+        position: absolute;
+        left: 50%;
+        top: 57.5%;
+        width: 38%;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+        animation: halo 2.8s var(--ease-io) infinite;
+      }
+      @keyframes halo {
+        0% {
+          box-shadow: 0 0 0 0 rgba(200, 163, 90, 0.5);
+        }
+        70%,
+        100% {
+          box-shadow: 0 0 0 16px rgba(200, 163, 90, 0);
+        }
+      }
+      .gate.s-press .halo {
         animation: none;
-        transform: translate(-50%, -50%) scale(1.5);
         opacity: 0;
       }
-      @keyframes breathe {
-        0%,
-        100% {
-          transform: translate(-50%, -50%) scale(1);
-        }
-        50% {
-          transform: translate(-50%, -50%) scale(1.05);
-        }
+      .seal-hit {
+        position: absolute;
+        left: 50%;
+        top: 57.5%;
+        width: 44%;
+        aspect-ratio: 1;
+        transform: translate(-50%, -50%);
+        border: 0;
+        padding: 0;
+        border-radius: 50%;
+        background: none;
+        cursor: pointer;
+        z-index: 3;
+        -webkit-tap-highlight-color: transparent;
+      }
+      /* the frame stays still while the doors move behind it */
+      .casing {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        pointer-events: none;
+        z-index: 2;
       }
       .tap {
-        margin: 14px 0 0;
+        margin: 18px 0 0;
         font-size: 12px;
         font-weight: 600;
         letter-spacing: 0.3em;
         text-transform: uppercase;
         color: var(--maroon);
-        animation: glow 2.8s ease-in-out infinite;
+        animation: breatheText 3.2s var(--ease-io) infinite;
       }
-      @keyframes glow {
-        50% {
-          opacity: 0.45;
-        }
+      .gate.s-press .tap {
+        animation: none; /* (its breathing would otherwise keep animating opacity) */
+        opacity: 0;
+      }
+      .gate-ctrl {
+        position: fixed;
+        top: calc(12px + env(safe-area-inset-top));
+        z-index: 50;
+        display: grid;
+        place-items: center;
+        min-width: 40px;
+        height: 40px;
+        padding: 0 12px;
+        border-radius: 999px;
+        border: 1px solid rgba(180, 150, 106, 0.6);
+        background: rgba(255, 250, 243, 0.85);
+        color: var(--maroon);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        cursor: pointer;
+        backdrop-filter: blur(4px);
+      }
+      .sound {
+        right: 12px;
+        padding: 0;
+        width: 40px;
+      }
+      .sound svg {
+        width: 18px;
+        height: 18px;
+      }
+      .sound .off {
+        display: none;
+      }
+      .sound[aria-pressed="false"] .on {
+        display: none;
+      }
+      .sound[aria-pressed="false"] .off {
+        display: block;
+      }
+      .skip {
+        right: 60px;
       }
 
       /* ---------- petals ---------- */
@@ -357,7 +628,7 @@
         height: 100%;
         background: var(--c);
         border-radius: 80% 0 80% 10%;
-        animation: flutter var(--flutter) ease-in-out infinite alternate;
+        animation: flutter var(--flutter) var(--ease-io) infinite alternate;
       }
       .petal.leaf i {
         border-radius: 0 90% 0 90%;
@@ -387,7 +658,7 @@
         }
       }
 
-      /* ---------- page ---------- */
+      /* ================= The page ================= */
       main {
         position: relative;
         z-index: 1;
@@ -400,19 +671,33 @@
       }
       .js .reveal {
         opacity: 0;
-        transform: translateY(22px);
+        transform: translateY(24px);
         transition:
-          opacity 1s ease,
-          transform 1s ease;
+          opacity var(--t3) var(--ease),
+          transform var(--t3) var(--ease);
       }
       .js .reveal.in {
         opacity: 1;
         transform: none;
       }
+      /* children that arrive one after another */
+      .js .stagger > * {
+        opacity: 0;
+        transform: translateY(14px);
+        transition:
+          opacity var(--t3) var(--ease) calc(var(--i, 0) * var(--stagger) + 200ms),
+          transform var(--t3) var(--ease) calc(var(--i, 0) * var(--stagger) + 200ms);
+      }
+      .js .in .stagger > *,
+      .js .stagger.in > * {
+        opacity: 1;
+        transform: none;
+      }
 
-      /* the card, alive */
+      /* the card */
       .hero {
         padding: 18px 14px 10px;
+        perspective: 1400px;
       }
       .card {
         position: relative;
@@ -427,14 +712,19 @@
           0 24px 50px -18px rgba(120, 50, 55, 0.45),
           0 2px 6px rgba(120, 50, 55, 0.12);
         text-align: center;
+        transform-style: preserve-3d;
+        transition: transform var(--t2) var(--ease);
       }
-      .card-in {
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        padding: 29cqw 13cqw 21cqw; /* container units: a share of the card's own width */
+      .js .card {
+        opacity: 0;
+        transform: translateY(18px) scale(0.98);
+      }
+      .js .card.arrive {
+        opacity: 1;
+        transform: none;
+        transition:
+          opacity var(--t3) var(--ease),
+          transform var(--t3) var(--ease);
       }
       .card::before {
         content: "";
@@ -442,6 +732,14 @@
         inset: 7.4%;
         border: 1.5px solid var(--gold);
         pointer-events: none;
+      }
+      .card-in {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 29cqw 13cqw 21cqw;
       }
       .card .bism {
         width: 66%;
@@ -453,14 +751,14 @@
         line-height: 1.45;
       }
       .card .dear {
-        margin: 3.6cqw 0 0;
+        margin: 3.4cqw 0 0;
         font-family: var(--script);
         font-size: clamp(22px, 7.2cqw, 34px);
-        line-height: 1.1;
+        line-height: 1.15;
         overflow-wrap: anywhere;
       }
       .card .invite {
-        margin: 3.6cqw 0 1cqw;
+        margin: 3.4cqw 0 1cqw;
         font-style: italic;
         font-size: clamp(12.5px, 3.7cqw, 17px);
         line-height: 1.45;
@@ -472,6 +770,10 @@
         font-size: clamp(36px, 12.2cqw, 60px);
         line-height: 1.12;
         color: var(--maroon);
+      }
+      .card .name .ink {
+        white-space: nowrap; /* a name stays on one line */
+        padding: 0 0.05em;
       }
       .card .with {
         margin: 0.4cqw 0;
@@ -497,6 +799,21 @@
         margin: 0.8cqw 0 0;
         font-size: clamp(12.5px, 3.8cqw, 17px);
       }
+      /* the card's lines arrive in order; the names are written */
+      .js .card .fade {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      .js .card.arrive .fade {
+        opacity: 1;
+        transform: none;
+        transition:
+          opacity var(--t3) var(--ease) calc(var(--i, 0) * var(--stagger) + 300ms),
+          transform var(--t3) var(--ease) calc(var(--i, 0) * var(--stagger) + 300ms);
+      }
+      .js .card .name .ink {
+        transition-delay: calc(var(--i, 0) * var(--stagger) + 300ms);
+      }
       .scroll-hint {
         display: block;
         width: fit-content;
@@ -516,7 +833,7 @@
         border-right: 1.5px solid var(--gold);
         border-bottom: 1.5px solid var(--gold);
         transform: rotate(45deg);
-        animation: nudge 2s ease-in-out infinite;
+        animation: nudge 2.4s var(--ease-io) infinite;
       }
       @keyframes nudge {
         50% {
@@ -524,7 +841,7 @@
         }
       }
 
-      /* the verse, under a mihrab */
+      /* the verse, word by word */
       .mihrab {
         position: relative;
         z-index: 0;
@@ -554,11 +871,26 @@
         line-height: 2.05;
         color: var(--maroon);
       }
+      .js .ayah .w {
+        display: inline-block;
+        opacity: 0;
+        filter: blur(3px);
+        transform: translateY(6px);
+        transition:
+          opacity var(--t3) var(--ease),
+          filter var(--t3) var(--ease),
+          transform var(--t3) var(--ease);
+        transition-delay: calc(var(--i) * 160ms + 300ms);
+      }
+      .js .in .ayah .w {
+        opacity: 1;
+        filter: none;
+        transform: none;
+      }
       .ayah-en {
         margin: 14px 0 0;
         font-style: italic;
         font-size: 16px;
-        color: var(--ink);
       }
       .ref {
         margin: 12px 0 0;
@@ -569,7 +901,7 @@
         color: var(--gold);
       }
 
-      /* countdown in eight-pointed stars */
+      /* countdown */
       .count {
         display: flex;
         justify-content: center;
@@ -584,6 +916,7 @@
         aspect-ratio: 1;
         display: grid;
         place-items: center;
+        overflow: hidden;
       }
       .unit .star svg {
         position: absolute;
@@ -597,6 +930,15 @@
         font-size: clamp(22px, 6.4vw, 30px);
         color: var(--maroon);
         font-variant-numeric: tabular-nums;
+      }
+      .unit b.tick {
+        animation: tick 520ms var(--ease);
+      }
+      @keyframes tick {
+        from {
+          opacity: 0;
+          transform: translateY(-40%);
+        }
       }
       .unit span {
         display: block;
@@ -612,7 +954,7 @@
         color: var(--muted);
       }
 
-      /* the reception: blush fading into a dusk sky */
+      /* the reception at dusk, with lanterns to light */
       .night {
         position: relative;
         overflow: hidden;
@@ -640,8 +982,11 @@
         border-radius: 50%;
         background: #fff3d6;
         box-shadow: 0 0 6px 1px rgba(255, 236, 190, 0.7);
-        animation: twinkle var(--t) ease-in-out var(--d) infinite;
+        animation: twinkle var(--t) var(--ease-io) var(--d) infinite;
         opacity: 0.25;
+      }
+      .night.all-lit .sky i {
+        animation-duration: calc(var(--t) * 0.6);
       }
       @keyframes twinkle {
         50% {
@@ -650,29 +995,44 @@
       }
       .moon {
         position: absolute;
-        right: 9%;
-        top: clamp(64px, 17vw, 96px); /* high in the sky, clear of the heading */
+        right: 7%;
+        top: clamp(64px, 17vw, 96px);
         width: clamp(54px, 15vw, 84px);
-        filter: drop-shadow(0 0 14px rgba(255, 220, 150, 0.55));
+        filter: drop-shadow(0 0 14px rgba(255, 220, 150, 0.5));
+        transition: filter var(--t3) var(--ease);
+      }
+      .night.all-lit .moon {
+        filter: drop-shadow(0 0 30px rgba(255, 226, 160, 0.95));
       }
       .lantern {
-        --w: clamp(34px, 9vw, 48px);
+        --w: clamp(36px, 9.5vw, 50px);
         position: absolute;
         top: 0;
         width: var(--w);
+        padding: 0;
+        border: 0;
+        background: none;
+        cursor: pointer;
         transform-origin: 50% 0;
-        animation: sway 5.5s ease-in-out infinite;
-        z-index: 1;
+        animation: sway 6.4s var(--ease-io) infinite;
+        z-index: 2;
+        -webkit-tap-highlight-color: transparent;
       }
       .lantern.l1 {
-        left: 7%;
+        left: 6%;
         height: clamp(150px, 36vw, 190px);
       }
       .lantern.l2 {
-        left: 21%;
+        left: 20%;
         height: clamp(112px, 27vw, 140px);
         animation-delay: -2.4s;
-        animation-duration: 6.4s;
+        animation-duration: 7.2s;
+      }
+      .lantern.l3 {
+        right: 27%;
+        height: clamp(96px, 23vw, 120px);
+        animation-delay: -4.1s;
+        animation-duration: 6.8s;
       }
       .lantern svg {
         position: absolute;
@@ -685,9 +1045,42 @@
         position: absolute;
         left: 50%;
         top: 0;
-        bottom: calc(var(--w) * 2 - 2px); /* down to the ring on the lantern's top */
+        bottom: calc(var(--w) * 2 - 2px);
         width: 1px;
         background: linear-gradient(rgba(200, 163, 90, 0), #c8a35a);
+      }
+      .lantern,
+      .oil-lamp {
+        --glow: 0.12;
+      }
+      .lantern svg,
+      .oil-lamp svg {
+        transition: --glow var(--t3) var(--ease);
+      }
+      .lantern.lit,
+      .oil-lamp.lit {
+        --glow: 1;
+      }
+      .lantern.lit svg,
+      .oil-lamp.lit svg {
+        animation: glowFlicker 2.4s var(--ease-io) var(--t3) infinite alternate;
+      }
+      .lantern.lit {
+        filter: drop-shadow(0 0 16px rgba(255, 205, 120, 0.75));
+      }
+      @keyframes glowFlicker {
+        0% {
+          --glow: 1;
+        }
+        45% {
+          --glow: 0.8;
+        }
+        70% {
+          --glow: 0.95;
+        }
+        100% {
+          --glow: 0.86;
+        }
       }
       @keyframes sway {
         0%,
@@ -698,34 +1091,36 @@
           transform: rotate(3deg);
         }
       }
-      .flame {
-        animation: flicker 2.2s ease-in-out infinite alternate;
-        transform-origin: center;
-      }
-      @keyframes flicker {
-        0% {
-          opacity: 0.75;
-        }
-        40% {
-          opacity: 1;
-        }
-        70% {
-          opacity: 0.85;
-        }
-        100% {
-          opacity: 1;
-        }
-      }
       .night .sec {
         position: relative;
-        padding-top: clamp(150px, 40vw, 210px);
+        padding-top: clamp(170px, 44vw, 230px);
       }
       .night .eyebrow {
         color: #e8c98c;
       }
+      .night .hint {
+        color: #ffe6b5;
+        text-shadow: 0 1px 8px rgba(60, 10, 30, 0.55);
+        animation: none;
+      }
       .night h2 {
         color: #fbe7d6;
         text-shadow: 0 2px 16px rgba(40, 5, 25, 0.45);
+      }
+      .lit-msg {
+        min-height: 1.6em;
+        margin: 8px 0 0;
+        font-style: italic;
+        color: #fbe0b8;
+        opacity: 0;
+        transform: translateY(6px);
+        transition:
+          opacity var(--t3) var(--ease),
+          transform var(--t3) var(--ease);
+      }
+      .night.all-lit .lit-msg {
+        opacity: 1;
+        transform: none;
       }
       .details {
         display: grid;
@@ -743,7 +1138,6 @@
         border: 1px solid rgba(232, 201, 140, 0.35);
         border-radius: 14px;
         background: rgba(255, 245, 235, 0.06);
-        backdrop-filter: blur(2px);
       }
       .detail svg {
         width: 34px;
@@ -772,6 +1166,7 @@
       .btn {
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         gap: 8px;
         min-height: 44px;
         padding: 10px 18px;
@@ -784,12 +1179,16 @@
         text-decoration: none;
         cursor: pointer;
         transition:
-          transform 0.2s ease,
-          box-shadow 0.2s ease;
+          transform var(--t1) var(--ease),
+          box-shadow var(--t1) var(--ease),
+          opacity var(--t1) var(--ease);
       }
       .btn:hover {
         transform: translateY(-1px);
         box-shadow: 0 6px 16px -6px rgba(120, 40, 60, 0.45);
+      }
+      .btn:active {
+        transform: scale(0.97);
       }
       .btn svg {
         width: 17px;
@@ -800,6 +1199,10 @@
         border-color: transparent;
         color: #fff8ef;
         background: linear-gradient(135deg, #b9566a, #8a2f47);
+      }
+      .btn[disabled] {
+        opacity: 0.6;
+        cursor: default;
       }
       .night .btn {
         background: rgba(255, 246, 236, 0.1);
@@ -875,7 +1278,95 @@
         color: var(--muted);
       }
 
-      /* dua */
+      /* in loving memory */
+      .mem-names {
+        margin: 6px 0 0;
+      }
+      .mem-person {
+        margin: 0;
+      }
+      .memorial .mem-name {
+        display: block;
+        font-family: var(--script);
+        font-size: clamp(26px, 7.3vw, 38px); /* each name on one line on a phone */
+        line-height: 1.15;
+        color: var(--maroon);
+        text-wrap: balance; /* if a very narrow screen must wrap, it wraps evenly */
+      }
+      .mem-rel {
+        display: block;
+        margin: 2px 0 0;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.3em;
+        text-transform: uppercase;
+        color: var(--gold);
+      }
+      .mem-rule {
+        margin: 10px auto;
+      }
+      .mem-rule::before,
+      .mem-rule::after {
+        width: min(56px, 14vw);
+      }
+      .mem-rule svg {
+        width: 11px;
+        height: 11px;
+      }
+      .memorial .mem-text {
+        margin: 10px auto 0;
+        max-width: 400px;
+        font-style: italic;
+        color: var(--ink);
+      }
+      .oil-lamp {
+        display: grid;
+        place-items: center;
+        width: 92px;
+        height: 150px;
+        margin: 18px auto 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .oil-lamp svg {
+        width: 64px;
+        height: auto;
+        overflow: visible;
+      }
+      .oil-lamp {
+        --glow: 0.06;
+      }
+      .oil-lamp.lit {
+        filter: drop-shadow(0 0 22px rgba(255, 205, 120, 0.7));
+        transition: filter var(--t3) var(--ease);
+      }
+      .mem-dua {
+        opacity: 0;
+        transform: translateY(10px);
+        transition:
+          opacity var(--t3) var(--ease),
+          transform var(--t3) var(--ease);
+      }
+      .mem-dua.show {
+        opacity: 1;
+        transform: none;
+      }
+      .mem-dua .ar {
+        margin: 8px 0 0;
+        font-family: var(--arabic);
+        font-size: clamp(24px, 6.6vw, 30px);
+        line-height: 1.9;
+        color: var(--maroon);
+      }
+      .mem-dua .en {
+        margin: 2px 0 0;
+        font-style: italic;
+      }
+
+      /* dua for the couple */
       .dua-ar {
         margin: 20px 0 0;
         font-family: var(--arabic);
@@ -894,7 +1385,6 @@
       }
       .ameen {
         margin-top: 20px;
-        position: relative;
       }
       .ameen-thanks {
         min-height: 1.6em;
@@ -902,7 +1392,7 @@
         font-style: italic;
         color: var(--maroon);
         opacity: 0;
-        transition: opacity 0.6s ease;
+        transition: opacity var(--t2) var(--ease);
       }
       .ameen-thanks.show {
         opacity: 1;
@@ -914,7 +1404,10 @@
         height: 14px;
         pointer-events: none;
         color: var(--gold-2);
-        animation: burst 1.3s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+        animation: burst var(--t3) var(--ease) forwards;
+      }
+      .spark.rise {
+        animation: rise2 var(--t4) var(--ease-io) forwards;
       }
       .spark svg {
         width: 100%;
@@ -930,6 +1423,163 @@
           transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1) rotate(var(--r));
           opacity: 0;
         }
+      }
+      @keyframes rise2 {
+        0% {
+          transform: translate(-50%, -50%) scale(0.4);
+          opacity: 0;
+        }
+        15% {
+          opacity: 1;
+        }
+        100% {
+          transform: translate(calc(-50% + var(--dx)), calc(-50% - 60vh)) scale(1.1) rotate(var(--r));
+          opacity: 0;
+        }
+      }
+
+      /* duas & wishes */
+      .wish-card {
+        position: relative;
+        margin: 22px auto 0;
+        max-width: 460px;
+        padding: 24px 20px 22px;
+        text-align: left;
+        border-radius: 18px;
+        background: rgba(255, 250, 243, 0.85);
+        border: 1px solid rgba(180, 150, 106, 0.45);
+        box-shadow: 0 18px 40px -26px rgba(120, 40, 60, 0.7);
+        transform-origin: 50% 0;
+        transition:
+          transform var(--t2) var(--ease-io),
+          opacity var(--t2) var(--ease-io);
+      }
+      .wish-card.sent {
+        transform: perspective(900px) rotateX(-80deg) translateY(-40px) scale(0.6);
+        opacity: 0;
+      }
+      .field {
+        display: block;
+        margin-bottom: 14px;
+      }
+      .field span {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--gold);
+      }
+      .field input,
+      .field textarea {
+        width: 100%;
+        padding: 11px 13px;
+        border-radius: 12px;
+        border: 1px solid rgba(180, 150, 106, 0.55);
+        background: #fffdf9;
+        color: var(--ink);
+        font-size: 16px; /* 16px stops phones zooming in */
+        transition:
+          border-color var(--t1) var(--ease),
+          box-shadow var(--t1) var(--ease);
+      }
+      .field textarea {
+        min-height: 110px;
+        resize: vertical;
+        line-height: 1.5;
+      }
+      .field input:focus,
+      .field textarea:focus {
+        outline: none;
+        border-color: var(--rose-deep);
+        box-shadow: 0 0 0 3px rgba(185, 86, 106, 0.15);
+      }
+      .choices {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0 0 16px;
+        padding: 0;
+        border: 0;
+      }
+      .choices legend {
+        margin-bottom: 6px;
+        padding: 0;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--gold);
+      }
+      .choice input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+      }
+      .choice span {
+        display: inline-block;
+        padding: 8px 14px;
+        border-radius: 999px;
+        border: 1px solid rgba(180, 150, 106, 0.6);
+        font-size: 14.5px;
+        cursor: pointer;
+        transition:
+          background var(--t1) var(--ease),
+          color var(--t1) var(--ease);
+      }
+      .choice input:checked + span {
+        background: var(--maroon);
+        border-color: var(--maroon);
+        color: #fff8ef;
+      }
+      .choice input:focus-visible + span {
+        outline: 2px solid var(--rose-deep);
+        outline-offset: 2px;
+      }
+      .hp {
+        position: absolute;
+        left: -9999px;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+      }
+      .send {
+        width: 100%;
+      }
+      .form-status {
+        min-height: 1.4em;
+        margin: 10px 0 0;
+        font-size: 14.5px;
+        text-align: center;
+        color: var(--rose-deep);
+      }
+      .thanks {
+        margin: 22px auto 0;
+        max-width: 420px;
+        opacity: 0;
+        transform: translateY(12px);
+        transition:
+          opacity var(--t3) var(--ease),
+          transform var(--t3) var(--ease);
+      }
+      .thanks.show {
+        opacity: 1;
+        transform: none;
+      }
+      .thanks .seal-small {
+        width: 56px;
+        margin: 0 auto 6px;
+      }
+      .thanks p {
+        margin: 0;
+        font-style: italic;
+      }
+      .thanks .big {
+        font-family: var(--script);
+        font-style: normal;
+        font-size: 34px;
+        color: var(--maroon);
       }
 
       /* rsvp & footer */
@@ -950,13 +1600,16 @@
         font-size: 16.5px;
       }
       footer {
-        /* room at the bottom for the host's corner badge (Netlify's free plan) */
         padding: 30px 22px calc(96px + env(safe-area-inset-bottom));
         text-align: center;
       }
       footer .seal-small {
         width: 74px;
         margin: 0 auto 10px;
+      }
+      footer .hope {
+        margin: 0 0 14px;
+        font-style: italic;
       }
       footer .couple {
         margin: 0;
@@ -977,31 +1630,10 @@
         font-style: italic;
         color: var(--muted);
       }
-      .music {
-        position: fixed;
-        left: 14px; /* bottom-right is taken by the host's badge */
-        bottom: calc(14px + env(safe-area-inset-bottom));
-        z-index: 30;
-        display: none;
-        width: 46px;
-        height: 46px;
-        border-radius: 50%;
-        border: 1px solid var(--gold-2);
-        background: rgba(255, 250, 243, 0.92);
-        color: var(--maroon);
-        font-size: 20px;
-        cursor: pointer;
-      }
-      .music.show {
-        display: block;
-      }
-      .music.playing {
-        animation: glow 2s ease-in-out infinite;
-      }
       .toast {
         position: fixed;
         left: 50%;
-        bottom: calc(84px + env(safe-area-inset-bottom)); /* above the host's corner badge */
+        bottom: calc(84px + env(safe-area-inset-bottom));
         z-index: 70;
         transform: translate(-50%, 20px);
         padding: 10px 18px;
@@ -1012,8 +1644,8 @@
         opacity: 0;
         pointer-events: none;
         transition:
-          opacity 0.3s ease,
-          transform 0.3s ease;
+          opacity var(--t1) var(--ease),
+          transform var(--t1) var(--ease);
       }
       .toast.show {
         opacity: 1;
@@ -1039,7 +1671,7 @@
         }
       }
       @media (max-height: 620px) {
-        .gate-card {
+        .gate-stage {
           padding-top: max(10svh, 44px);
         }
         .gate-dear {
@@ -1056,16 +1688,27 @@
           transition-delay: 0s !important;
           scroll-behavior: auto !important;
         }
-        .js .reveal {
+        .js .reveal,
+        .js .stagger > *,
+        .js .card,
+        .js .card .fade,
+        .js .ayah .w {
           opacity: 1;
           transform: none;
+          filter: none;
+        }
+        .js .ink {
+          clip-path: none;
+        }
+        .js .henna {
+          stroke-dashoffset: 0;
+          fill-opacity: 1;
         }
       }
     </style>
   </head>
 
   <body class="locked">
-    <!-- Reusable drawings -->
     <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
@@ -1083,13 +1726,26 @@
           <stop offset="0" stop-color="#fbe4dc" />
           <stop offset="1" stop-color="#eebcb2" />
         </radialGradient>
-        <!-- Eight-pointed star (two overlapping squares), radius 11 -->
+        <linearGradient id="doorShade" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#5a1f30" stop-opacity="0.2" />
+          <stop offset="1" stop-color="#3d1428" stop-opacity="0.85" />
+        </linearGradient>
+        <radialGradient id="flameGlow" cx="0.5" cy="0.55" r="0.5">
+          <stop offset="0" stop-color="#fff1b8" />
+          <stop offset="0.5" stop-color="#f6c460" stop-opacity="0.85" />
+          <stop offset="1" stop-color="#e48f3a" stop-opacity="0" />
+        </radialGradient>
+        <!-- the doorway's shape, as a share of whatever box it clips -->
+        <clipPath id="archClip" clipPathUnits="objectBoundingBox">
+          <path
+            d="M0 1 V0.337 C0 0.214 0.155 0.171 0.305 0.137 C0.425 0.109 0.49 0.071 0.5 0.011 C0.51 0.071 0.575 0.109 0.695 0.137 C0.845 0.171 1 0.214 1 0.337 V1 Z"
+          />
+        </clipPath>
         <symbol id="star8" viewBox="-12 -12 24 24">
           <polygon
             points="0,-11 3.22,-7.78 7.78,-7.78 7.78,-3.22 11,0 7.78,3.22 7.78,7.78 3.22,7.78 0,11 -3.22,7.78 -7.78,7.78 -7.78,3.22 -11,0 -7.78,-3.22 -7.78,-7.78 -3.22,-7.78"
           />
         </symbol>
-        <!-- Star-lattice jali screen -->
         <pattern id="jali" width="26" height="26" patternUnits="userSpaceOnUse">
           <rect width="26" height="26" fill="#fbf4ea" />
           <use href="#star8" x="3.5" y="3.5" width="19" height="19" fill="url(#jaliLight)" stroke="#c49a55" stroke-width="0.9" />
@@ -1098,7 +1754,6 @@
           <use href="#star8" x="-6" y="20" width="12" height="12" fill="url(#jaliLight)" stroke="#c49a55" stroke-width="0.9" />
           <use href="#star8" x="20" y="20" width="12" height="12" fill="url(#jaliLight)" stroke="#c49a55" stroke-width="0.9" />
         </pattern>
-        <!-- Half of an ogee (Mughal) arch door, 200 x 700 -->
         <symbol id="doorHalf" viewBox="0 0 200 700">
           <path d="M0 700 V236 C0 150 62 120 122 96 C170 76 196 50 200 8 V700 Z" fill="#fffaf2" />
           <path d="M16 686 V242 C16 168 72 140 128 116 C172 96 194 72 200 38 V686 Z" fill="url(#jali)" />
@@ -1108,30 +1763,31 @@
           <rect x="34" y="520" width="140" height="150" rx="3" fill="#fffaf2" stroke="url(#gold)" stroke-width="1.6" />
           <rect x="42" y="528" width="124" height="134" rx="2" fill="none" stroke="#d9bf8c" stroke-width="0.8" />
           <use href="#star8" x="84" y="570" width="40" height="40" fill="#f2cdc4" stroke="url(#gold)" stroke-width="1" />
-          <circle cx="182" cy="410" r="12" fill="none" stroke="url(#gold)" stroke-width="3.2" />
-          <circle cx="182" cy="396" r="4.5" fill="url(#gold)" />
+          <circle cx="182" cy="330" r="12" fill="none" stroke="url(#gold)" stroke-width="3.2" />
+          <circle cx="182" cy="316" r="4.5" fill="url(#gold)" />
           <path d="M200 8 V700" stroke="#b58e4f" stroke-width="2" />
+          <!-- shade: 0 when closed, deeper toward the free edge as the door turns (--shade) -->
+          <path d="M0 700 V236 C0 150 62 120 122 96 C170 76 196 50 200 8 V700 Z" fill="url(#doorShade)" style="opacity: var(--shade, 0)" />
         </symbol>
-        <!-- Henna-line divider -->
         <symbol id="henna" viewBox="0 0 260 40">
           <g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
             <g transform="translate(130 20)">
-              <ellipse rx="3.2" ry="7.5" transform="translate(0 -8.5)" />
-              <ellipse rx="3.2" ry="7.5" transform="rotate(45) translate(0 -8.5)" />
-              <ellipse rx="3.2" ry="7.5" transform="rotate(90) translate(0 -8.5)" />
-              <ellipse rx="3.2" ry="7.5" transform="rotate(135) translate(0 -8.5)" />
-              <ellipse rx="3.2" ry="7.5" transform="rotate(180) translate(0 -8.5)" />
-              <ellipse rx="3.2" ry="7.5" transform="rotate(225) translate(0 -8.5)" />
-              <ellipse rx="3.2" ry="7.5" transform="rotate(270) translate(0 -8.5)" />
-              <ellipse rx="3.2" ry="7.5" transform="rotate(315) translate(0 -8.5)" />
-              <circle r="2.6" />
+              <ellipse pathLength="1" rx="3.2" ry="7.5" transform="translate(0 -8.5)" />
+              <ellipse pathLength="1" rx="3.2" ry="7.5" transform="rotate(45) translate(0 -8.5)" />
+              <ellipse pathLength="1" rx="3.2" ry="7.5" transform="rotate(90) translate(0 -8.5)" />
+              <ellipse pathLength="1" rx="3.2" ry="7.5" transform="rotate(135) translate(0 -8.5)" />
+              <ellipse pathLength="1" rx="3.2" ry="7.5" transform="rotate(180) translate(0 -8.5)" />
+              <ellipse pathLength="1" rx="3.2" ry="7.5" transform="rotate(225) translate(0 -8.5)" />
+              <ellipse pathLength="1" rx="3.2" ry="7.5" transform="rotate(270) translate(0 -8.5)" />
+              <ellipse pathLength="1" rx="3.2" ry="7.5" transform="rotate(315) translate(0 -8.5)" />
+              <circle pathLength="1" r="2.6" />
             </g>
-            <path d="M110 20 q-6 -9 -12 0 q-6 9 -12 0 q-6 -9 -12 0 q-6 9 -12 0 q-6 -9 -12 0 q-6 9 -12 0 q-6 -9 -12 0" />
-            <path d="M150 20 q6 -9 12 0 q6 9 12 0 q6 -9 12 0 q6 9 12 0 q6 -9 12 0 q6 9 12 0 q6 -9 12 0" />
-            <path d="M26 20 c-6 -10 -16 -6 -14 1 c2 6 10 4 9 -1" />
-            <path d="M234 20 c6 -10 16 -6 14 1 c-2 6 -10 4 -9 -1" />
+            <path pathLength="1" d="M110 20 q-6 -9 -12 0 q-6 9 -12 0 q-6 -9 -12 0 q-6 9 -12 0 q-6 -9 -12 0 q-6 9 -12 0 q-6 -9 -12 0" />
+            <path pathLength="1" d="M150 20 q6 -9 12 0 q6 9 12 0 q6 -9 12 0 q6 9 12 0 q6 -9 12 0 q6 9 12 0 q6 -9 12 0" />
+            <path pathLength="1" d="M26 20 c-6 -10 -16 -6 -14 1 c2 6 10 4 9 -1" />
+            <path pathLength="1" d="M234 20 c6 -10 16 -6 14 1 c-2 6 -10 4 -9 -1" />
           </g>
-          <g fill="currentColor">
+          <g fill="currentColor" stroke="none">
             <circle cx="104" cy="10" r="1.4" /><circle cx="80" cy="10" r="1.4" /><circle cx="56" cy="10" r="1.4" />
             <circle cx="92" cy="30" r="1.4" /><circle cx="68" cy="30" r="1.4" /><circle cx="44" cy="30" r="1.4" />
             <circle cx="156" cy="10" r="1.4" /><circle cx="180" cy="10" r="1.4" /><circle cx="204" cy="10" r="1.4" />
@@ -1139,7 +1795,6 @@
             <circle cx="6" cy="20" r="1.6" /><circle cx="254" cy="20" r="1.6" />
           </g>
         </symbol>
-        <!-- Wax seal -->
         <symbol id="seal" viewBox="-60 -60 120 120">
           <path
             d="M0-55 C14-56 22-49 31-45 C42-40 52-34 54-20 C57-8 51 4 54 15 C57 28 47 40 37 46 C27 52 14 57 1 55 C-12 57 -24 53 -34 47 C-45 41 -55 31 -54 17 C-53 5 -58 -6 -54 -18 C-50 -31 -42 -40 -31 -46 C-21 -51 -12 -54 0 -55 Z"
@@ -1149,19 +1804,12 @@
           <circle r="37" fill="none" stroke="url(#gold)" stroke-width="1.5" />
           <use href="#star8" x="-34" y="-34" width="68" height="68" fill="none" stroke="url(#gold)" stroke-width="0.7" />
         </symbol>
-        <!-- Hanging lantern (fanoos) -->
+        <!-- Hanging lantern (fanoos); its glow is dim until lit -->
         <symbol id="lanternArt" viewBox="0 0 60 120">
-          <defs>
-            <radialGradient id="flameGlow" cx="0.5" cy="0.55" r="0.5">
-              <stop offset="0" stop-color="#fff1b8" />
-              <stop offset="0.5" stop-color="#f6c460" stop-opacity="0.85" />
-              <stop offset="1" stop-color="#e48f3a" stop-opacity="0" />
-            </radialGradient>
-          </defs>
           <circle cx="30" cy="3.5" r="3" fill="none" stroke="#d9b468" stroke-width="1.6" />
           <path d="M17 24 Q30 2 43 24 Z" fill="url(#gold)" />
           <path d="M14 24 H46 L52 44 V78 L46 96 H14 L8 78 V44 Z" fill="#4b1d36" stroke="url(#gold)" stroke-width="2" />
-          <ellipse class="flame" cx="30" cy="61" rx="22" ry="30" fill="url(#flameGlow)" />
+          <ellipse cx="30" cy="61" rx="22" ry="30" fill="url(#flameGlow)" style="opacity: var(--glow, 1)" />
           <path d="M22 26 V94 M30 26 V94 M38 26 V94" stroke="#d9b468" stroke-width="0.8" opacity="0.7" />
           <use href="#star8" x="21" y="52" width="18" height="18" fill="#fff3c4" opacity="0.9" />
           <path d="M18 96 H42 L35 106 H25 Z" fill="url(#gold)" />
@@ -1172,47 +1820,66 @@
 
     <div id="petals" aria-hidden="true"></div>
 
-    <!-- ============ The opening ============ -->
+    <!-- ================= The opening ================= -->
     <div class="gate" id="gate">
-      <div class="gate-card">
+      <div class="gate-stage">
         <div class="bism" role="img" aria-label="Bismillah ir-Rahman ir-Rahim"></div>
         <p class="salaam">Assalamu Alaikum</p>
-        <p class="gate-dear" id="gateDear">Dear Family &amp; Friends</p>
-        <div class="doors">
-          <div class="door left" aria-hidden="true">
-            <svg viewBox="0 0 200 700"><use href="#doorHalf" /></svg>
+        <p class="gate-dear"><span class="ink" id="gateDear">Dear Family &amp; Friends</span></p>
+        <div class="portal" id="portal">
+          <div class="opening">
+            <div class="beyond" aria-hidden="true">
+              <div class="ghost-card"></div>
+              <div class="glow"></div>
+              <div id="motes"></div>
+            </div>
+            <div class="leaf left" aria-hidden="true">
+              <svg viewBox="0 0 200 700"><use href="#doorHalf" /></svg>
+              <span class="seal-half"><svg viewBox="0 0 120 120"><use href="#seal" width="120" height="120" /></svg><span class="mono">F&amp;I</span></span>
+            </div>
+            <div class="leaf right" aria-hidden="true">
+              <svg viewBox="0 0 200 700"><g transform="translate(200 0) scale(-1 1)"><use href="#doorHalf" /></g></svg>
+              <span class="seal-half"><svg viewBox="0 0 120 120"><use href="#seal" width="120" height="120" /></svg><span class="mono">F&amp;I</span></span>
+            </div>
           </div>
-          <div class="door right" aria-hidden="true">
-            <svg viewBox="0 0 200 700"><g transform="translate(200 0) scale(-1 1)"><use href="#doorHalf" /></g></svg>
-          </div>
-          <button class="seal" id="openBtn" type="button" aria-label="Open the invitation">
-            <svg viewBox="0 0 120 120"><use href="#seal" width="120" height="120" /></svg>
-            <span class="mono" aria-hidden="true">F&amp;I</span>
-          </button>
+          <svg class="casing" viewBox="0 0 400 700" aria-hidden="true">
+            <path d="M0 700 V236 C0 150 62 120 122 96 C170 76 196 50 200 8 C204 50 230 76 278 96 C338 120 400 150 400 236 V700" fill="none" stroke="url(#gold)" stroke-width="20" />
+            <path d="M0 700 V236 C0 150 62 120 122 96 C170 76 196 50 200 8 C204 50 230 76 278 96 C338 120 400 150 400 236 V700" fill="none" stroke="#fffaf2" stroke-width="15" />
+            <path d="M0 700 V236 C0 150 62 120 122 96 C170 76 196 50 200 8 C204 50 230 76 278 96 C338 120 400 150 400 236 V700" fill="none" stroke="#d9bf8c" stroke-width="1" />
+            <path d="M-10 700 H410" stroke="url(#gold)" stroke-width="3" />
+            <use href="#star8" x="186" y="-10" width="28" height="28" fill="url(#gold)" />
+          </svg>
+          <span class="halo" aria-hidden="true"></span>
+          <button class="seal-hit" id="openBtn" type="button" aria-label="Open the invitation"></button>
         </div>
         <p class="tap" aria-hidden="true">Tap the seal to open</p>
       </div>
     </div>
+    <button class="gate-ctrl skip" id="skipBtn" type="button" hidden>Skip</button>
+    <button class="gate-ctrl sound" id="soundBtn" type="button" aria-pressed="true" aria-label="Sound">
+      <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></svg>
+      <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="m16 9.5 5 5m0-5-5 5" /></svg>
+    </button>
 
     <main>
-      <!-- ============ The card ============ -->
+      <!-- ================= The card ================= -->
       <section class="hero" aria-label="Invitation">
-        <div class="card"><div class="card-in">
-          <div class="bism" role="img" aria-label="Bismillah ir-Rahman ir-Rahim"></div>
-          <p class="meaning">In the name of Almighty Allah,<br />the most Gracious &amp; the most Merciful</p>
-          <p class="dear" id="cardDear" hidden></p>
-          <p class="invite">We cordially request the pleasure of your gracious presence and blessings at the Wedding Reception of</p>
-          <h1 class="name">Farhana Farin</h1>
-          <p class="with">with</p>
-          <p class="name">Ishbat Mahmud</p>
-          <div class="star-rule" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#star8" width="24" height="24" /></svg></div>
-          <p class="when">Monday · 28 December 2026 · 7 PM</p>
-          <p class="where">Senakunja, Dhaka Cantonment</p>
+        <div class="card" id="card"><div class="card-in">
+          <div class="bism fade" style="--i: 0" role="img" aria-label="Bismillah ir-Rahman ir-Rahim"></div>
+          <p class="meaning fade" style="--i: 1">In the name of Almighty Allah,<br />the most Gracious &amp; the most Merciful</p>
+          <p class="dear" id="cardDear" hidden><span class="ink" style="--i: 2"></span></p>
+          <p class="invite fade" style="--i: 3">We cordially request the pleasure of your gracious presence and blessings at the Wedding Reception of</p>
+          <h1 class="name"><span class="ink" style="--i: 6">Farhana Farin</span></h1>
+          <p class="with fade" style="--i: 12">with</p>
+          <p class="name"><span class="ink" style="--i: 14">Ishbat Mahmud</span></p>
+          <div class="star-rule fade" style="--i: 20" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#star8" width="24" height="24" /></svg></div>
+          <p class="when fade" style="--i: 21">Monday · 28 December 2026 · 7 PM</p>
+          <p class="where fade" style="--i: 22">Senakunja, Dhaka Cantonment</p>
         </div></div>
         <a class="scroll-hint" href="#verse">Scroll</a>
       </section>
 
-      <!-- ============ The verse ============ -->
+      <!-- ================= The verse ================= -->
       <section class="sec reveal" id="verse">
         <svg class="henna" aria-hidden="true"><use href="#henna" /></svg>
         <div class="mihrab">
@@ -1237,15 +1904,17 @@
           <p class="ayah" lang="ar" dir="rtl">
             وَمِنْ آيَاتِهِ أَنْ خَلَقَ لَكُم مِّنْ أَنفُسِكُمْ أَزْوَاجًا لِّتَسْكُنُوا إِلَيْهَا وَجَعَلَ بَيْنَكُم مَّوَدَّةً وَرَحْمَةً
           </p>
-          <p class="ayah-en">
-            “And among His signs is that He created for you spouses from among yourselves, so that you may find
-            tranquility in them; and He placed between you love and mercy.”
-          </p>
-          <p class="ref">Surah Ar-Rum · 30:21</p>
+          <div class="stagger">
+            <p class="ayah-en" style="--i: 14">
+              “And among His signs is that He created for you spouses from among yourselves, so that you may find
+              tranquility in them; and He placed between you love and mercy.”
+            </p>
+            <p class="ref" style="--i: 16">Surah Ar-Rum · 30:21</p>
+          </div>
         </div>
       </section>
 
-      <!-- ============ Countdown ============ -->
+      <!-- ================= Countdown ================= -->
       <section class="sec reveal" aria-labelledby="countTitle">
         <p class="eyebrow" id="countLabel">Counting the days</p>
         <h2 id="countTitle">Until we celebrate</h2>
@@ -1258,8 +1927,8 @@
         <p class="count-note" id="countNote">Monday, 28 December 2026, 7:00 PM, Dhaka time</p>
       </section>
 
-      <!-- ============ The reception, at dusk ============ -->
-      <section class="night" aria-labelledby="eventTitle">
+      <!-- ================= The reception, at dusk ================= -->
+      <section class="night" id="night" aria-labelledby="eventTitle">
         <div class="sky" id="sky" aria-hidden="true"></div>
         <svg class="moon" viewBox="0 0 100 100" aria-hidden="true">
           <defs>
@@ -1268,30 +1937,29 @@
           <circle cx="50" cy="52" r="38" fill="url(#gold)" mask="url(#crescent)" />
           <use href="#star8" x="72" y="60" width="16" height="16" fill="#f3d58f" />
         </svg>
-        <div class="lantern l1" aria-hidden="true"><svg viewBox="0 0 60 120"><use href="#lanternArt" /></svg></div>
-        <div class="lantern l2" aria-hidden="true"><svg viewBox="0 0 60 120"><use href="#lanternArt" /></svg></div>
+        <button class="lantern l1" type="button" aria-pressed="false" aria-label="Light a lantern"><svg viewBox="0 0 60 120"><use href="#lanternArt" /></svg></button>
+        <button class="lantern l2" type="button" aria-pressed="false" aria-label="Light a lantern"><svg viewBox="0 0 60 120"><use href="#lanternArt" /></svg></button>
+        <button class="lantern l3" type="button" aria-pressed="false" aria-label="Light a lantern"><svg viewBox="0 0 60 120"><use href="#lanternArt" /></svg></button>
 
         <div class="sec reveal">
-          <p class="eyebrow">The celebration</p>
+          <p class="hint" id="lanternHint">Tap the lanterns to light them</p>
+          <p class="lit-msg" id="litMsg" role="status" aria-live="polite"></p>
+          <p class="eyebrow" style="margin-top: 14px">The celebration</p>
           <h2 id="eventTitle">Wedding Reception</h2>
-          <div class="details">
-            <div class="detail">
+          <div class="details stagger">
+            <div class="detail" style="--i: 0">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
                 <rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 9.5h17M8 3v4M16 3v4" />
                 <use href="#star8" x="9" y="11.5" width="6" height="6" fill="currentColor" stroke="none" />
               </svg>
               <div><b>Monday, 28 December 2026</b><small>Hosted by the bride's family</small></div>
             </div>
-            <div class="detail">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                <circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" />
-              </svg>
+            <div class="detail" style="--i: 1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
               <div><b>7:00 PM</b><small>Bangladesh time (GMT+6)</small></div>
             </div>
-            <div class="detail">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                <path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.4" />
-              </svg>
+            <div class="detail" style="--i: 2">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.4" /></svg>
               <div><b data-k="venueName">Senakunja</b><small data-k="venueAddress">Dhaka Cantonment</small></div>
             </div>
           </div>
@@ -1316,19 +1984,19 @@
       </section>
       <div class="night-out" aria-hidden="true"></div>
 
-      <!-- ============ Families ============ -->
+      <!-- ================= Families ================= -->
       <section class="sec reveal after-night" aria-labelledby="famTitle">
         <svg class="henna" aria-hidden="true"><use href="#henna" /></svg>
         <p class="eyebrow" style="margin-top: 18px">With the blessings of</p>
         <h2 id="famTitle">Our Families</h2>
-        <div class="families">
-          <div class="fam">
+        <div class="families stagger">
+          <div class="fam" style="--i: 0">
             <svg class="medal" viewBox="0 0 24 24" aria-hidden="true"><use href="#star8" width="24" height="24" fill="#f2cdc4" stroke="currentColor" stroke-width="0.8" /></svg>
             <p class="role">The Bride</p>
             <p class="who">Farhana Farin</p>
             <p class="of">Daughter of<br />Late Mohammad Misbah Uddin<br />&amp; Shamsun Naher</p>
           </div>
-          <div class="fam">
+          <div class="fam" style="--i: 2">
             <svg class="medal" viewBox="0 0 24 24" aria-hidden="true"><use href="#star8" width="24" height="24" fill="#fffaf2" stroke="currentColor" stroke-width="0.8" /></svg>
             <p class="role">The Groom</p>
             <p class="who">Ishbat Mahmud</p>
@@ -1337,14 +2005,37 @@
         </div>
       </section>
 
-      <!-- ============ Dua ============ -->
+      <!-- ================= In loving memory (CONFIG.memorial) ================= -->
+      <section class="sec reveal memorial" id="memorial" aria-labelledby="memTitle">
+        <svg class="henna" aria-hidden="true"><use href="#henna" /></svg>
+        <p class="eyebrow" style="margin-top: 18px">In loving memory</p>
+        <h2 id="memTitle">Remembered with Love</h2>
+        <div class="mem-names">
+          <p class="mem-person"><span class="mem-name">Late Mohammad Misbah Uddin</span><span class="mem-rel">Her father</span></p>
+          <div class="star-rule mem-rule" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#star8" width="24" height="24" /></svg></div>
+          <p class="mem-person"><span class="mem-name">Late Abdullah Faiaz Uddin</span><span class="mem-rel">Her younger brother</span></p>
+        </div>
+        <p class="mem-text" id="memText"></p>
+        <button class="oil-lamp" id="memLamp" type="button" aria-pressed="false" aria-label="Light a lamp and make dua for them">
+          <svg viewBox="0 0 60 120" aria-hidden="true"><use href="#lanternArt" /></svg>
+        </button>
+        <p class="hint" id="memHint">Tap the lamp to make dua for them</p>
+        <div class="mem-dua" id="memDua" role="status" aria-live="polite">
+          <p class="ar" lang="ar" dir="rtl">اللَّهُمَّ اغْفِرْ لَهُمَا وَارْحَمْهُمَا</p>
+          <p class="en">O Allah, forgive them both and have mercy on them both. Ameen.</p>
+        </div>
+      </section>
+
+      <!-- ================= Dua for the couple ================= -->
       <section class="sec reveal" aria-labelledby="duaTitle">
         <svg class="henna" aria-hidden="true"><use href="#henna" /></svg>
         <p class="eyebrow" style="margin-top: 18px">Keep them in your duas</p>
         <h2 id="duaTitle">A Dua for the Couple</h2>
-        <p class="dua-ar" lang="ar" dir="rtl">بَارَكَ اللَّهُ لَكُمَا وَبَارَكَ عَلَيْكُمَا وَجَمَعَ بَيْنَكُمَا فِي خَيْرٍ</p>
-        <p class="translit">Barakallahu lakuma wa baraka ʿalaykuma wa jamaʿa baynakuma fi khayr</p>
-        <p class="dua-en">May Allah bless you both, shower His blessings upon you, and unite you in goodness.</p>
+        <div class="stagger">
+          <p class="dua-ar" lang="ar" dir="rtl" style="--i: 0">بَارَكَ اللَّهُ لَكُمَا وَبَارَكَ عَلَيْكُمَا وَجَمَعَ بَيْنَكُمَا فِي خَيْرٍ</p>
+          <p class="translit" style="--i: 3">Barakallahu lakuma wa baraka ʿalaykuma wa jamaʿa baynakuma fi khayr</p>
+          <p class="dua-en" style="--i: 4">May Allah bless you both, shower His blessings upon you, and unite you in goodness.</p>
+        </div>
         <button class="btn solid ameen" id="ameenBtn" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#star8" width="24" height="24" fill="currentColor" /></svg>
           Say Ameen
@@ -1352,7 +2043,38 @@
         <p class="ameen-thanks" id="ameenThanks" role="status" aria-live="polite"></p>
       </section>
 
-      <!-- ============ RSVP ============ -->
+      <!-- ================= Duas & wishes (Netlify Forms) ================= -->
+      <section class="sec reveal" id="wishes" aria-labelledby="wishTitle">
+        <svg class="henna" aria-hidden="true"><use href="#henna" /></svg>
+        <p class="eyebrow" style="margin-top: 18px">Send your love</p>
+        <h2 id="wishTitle">Duas &amp; Wishes</h2>
+        <p class="lede">Write a dua or a few words for Farhana &amp; Ishbat. It goes privately to the bride’s family.</p>
+        <form class="wish-card" id="wishForm" name="wishes" method="POST" data-netlify="true" netlify-honeypot="bot-field">
+          <input type="hidden" name="form-name" value="wishes" />
+          <input type="hidden" name="subject" value="A dua for Farhana & Ishbat (%{submissionId})" />
+          <input type="hidden" name="invite_link_name" id="inviteName" value="" />
+          <p class="hp"><label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off" /></label></p>
+          <label class="field"><span>Your name</span><input name="name" id="wName" required maxlength="80" autocomplete="name" /></label>
+          <label class="field"><span>Your dua or wish</span><textarea name="message" id="wMsg" required maxlength="1200"></textarea></label>
+          <fieldset class="choices">
+            <legend>Will you join us?</legend>
+            <label class="choice"><input type="radio" name="attending" value="Yes, In shaa Allah" /><span>Yes, In shaa Allah</span></label>
+            <label class="choice"><input type="radio" name="attending" value="Sadly, I can't" /><span>Sadly, I can’t</span></label>
+          </fieldset>
+          <button class="btn solid send" id="sendBtn" type="submit">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3.5 6.5h17v11h-17z" /><path d="m3.5 7 8.5 6.5L20.5 7" /></svg>
+            Send with love
+          </button>
+          <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
+        </form>
+        <div class="thanks" id="thanks" role="status" aria-live="polite" hidden>
+          <svg class="seal-small" viewBox="0 0 120 120" aria-hidden="true"><use href="#seal" width="120" height="120" /></svg>
+          <p class="big">JazakAllahu khairan</p>
+          <p id="thanksText"></p>
+        </div>
+      </section>
+
+      <!-- ================= RSVP ================= -->
       <section class="sec reveal" aria-labelledby="rsvpTitle">
         <svg class="henna" aria-hidden="true"><use href="#henna" /></svg>
         <p class="eyebrow" style="margin-top: 18px">Kindly RSVP</p>
@@ -1363,6 +2085,7 @@
 
       <footer class="reveal">
         <svg class="seal-small" viewBox="0 0 120 120" aria-hidden="true"><use href="#seal" width="120" height="120" /></svg>
+        <p class="hope">We hope to see you there, In shaa Allah.</p>
         <p class="couple">Farhana &amp; Ishbat</p>
         <p class="date">28 · 12 · 2026</p>
         <button class="btn solid" id="shareBtn" type="button">
@@ -1373,8 +2096,6 @@
       </footer>
     </main>
 
-    <button class="music" id="musicBtn" type="button" aria-label="Play or pause music">♪</button>
-    <audio id="bgm" loop preload="none"></audio>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script>
@@ -1383,37 +2104,106 @@
         couple: "Farhana Farin & Ishbat Mahmud",
         venueName: "Senakunja",
         venueAddress: "Dhaka Cantonment",
-        mapQuery: "Senakunja, Dhaka Cantonment, Dhaka", // what Google Maps searches for
+        mapQuery: "Senakunja, Dhaka Cantonment, Dhaka",
         reception: {
           title: "Wedding Reception · Farhana & Ishbat",
           start: "2026-12-28T19:00:00+06:00", // Dhaka time
-          hours: 3, // calendar length
+          hours: 3,
         },
-        rsvp: ["01978-834837", "01633-579922"], // Bangladesh numbers, shown as written
+        rsvp: ["01978-834837", "01633-579922"],
         siteUrl: "https://farhana-farin.netlify.app/",
-        // Optional: put an mp3 next to index.html and name it here, e.g. "music.mp3"
-        music: "",
+        // "In loving memory" section for the bride's late father and younger brother. Set enabled: false to remove it.
+        memorial: {
+          enabled: true,
+          text: "Farhana’s father and her younger brother left us together. They are not with us on this day, but they are in every dua we make for her. Please remember them both in yours.",
+        },
+        sound: true, // soft chimes on the opening and the lanterns (guests can mute)
       };
       /* ============================================================= */
 
       const $ = (s) => document.querySelector(s);
       const $$ = (s) => document.querySelectorAll(s);
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const wait = (ms) => new Promise((r) => setTimeout(r, reduceMotion ? 0 : ms));
 
       $$("[data-k]").forEach((el) => {
         if (CONFIG[el.dataset.k]) el.textContent = CONFIG[el.dataset.k];
       });
 
-      /* ---------- a personal greeting: ?to=Mr.%20Rahim%20Uddin ---------- */
+      /* ---------- personal greeting: ?to=Mr.%20Rahim%20Uddin ---------- */
       const params = new URLSearchParams(location.search);
       const guest = (params.get("to") || params.get("guest") || "").replace(/\s+/g, " ").trim().slice(0, 80);
       if (guest) {
-        $("#gateDear").textContent = `Dear ${guest}`; // textContent: names are shown, never run
-        const d = $("#cardDear");
-        d.textContent = `Dear ${guest}`;
-        d.hidden = false;
+        $("#gateDear").textContent = `Dear ${guest}`;
+        $("#cardDear .ink").textContent = `Dear ${guest}`;
+        $("#cardDear").hidden = false;
+        $("#wName").value = guest;
+        $("#inviteName").value = guest;
         document.title = `${guest} · Farhana & Ishbat · Wedding Reception`;
       }
+
+      /* ---------- sound: soft bells made in the browser (no files) ---------- */
+      let audio = null;
+      let soundOn = CONFIG.sound;
+      try {
+        if (localStorage.getItem("fi-sound") === "off") soundOn = false;
+      } catch (e) {}
+      const soundBtn = $("#soundBtn");
+      const showSound = () => {
+        soundBtn.setAttribute("aria-pressed", String(soundOn));
+        soundBtn.setAttribute("aria-label", soundOn ? "Sound on. Tap to mute" : "Sound off. Tap to turn on");
+      };
+      showSound();
+      soundBtn.addEventListener("click", () => {
+        soundOn = !soundOn;
+        showSound();
+        try {
+          localStorage.setItem("fi-sound", soundOn ? "on" : "off");
+        } catch (e) {}
+        if (soundOn) bell(880, 0, 1.6, 0.03);
+      });
+      function ac() {
+        if (!soundOn) return null;
+        try {
+          if (!audio) {
+            const C = window.AudioContext || window.webkitAudioContext;
+            if (!C) return null;
+            audio = new C();
+          }
+          if (audio.state === "suspended") audio.resume();
+          return audio;
+        } catch (e) {
+          return null;
+        }
+      }
+      function bell(freq, delay = 0, dur = 2.6, level = 0.045) {
+        const a = ac();
+        if (!a) return;
+        const t = a.currentTime + delay;
+        const out = a.createGain();
+        out.gain.setValueAtTime(0.0001, t);
+        out.gain.exponentialRampToValueAtTime(level, t + 0.02);
+        out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        out.connect(a.destination);
+        [1, 2.01, 3.02].forEach((m, i) => {
+          const o = a.createOscillator();
+          const g = a.createGain();
+          o.type = "sine";
+          o.frequency.value = freq * m;
+          g.gain.value = [1, 0.28, 0.1][i];
+          o.connect(g).connect(out);
+          o.start(t);
+          o.stop(t + dur + 0.05);
+        });
+      }
+      function chime() {
+        [587.33, 739.99, 880, 1174.66, 1479.98].forEach((f, i) => bell(f, i * 0.18, 3.4, 0.04));
+      }
+      const buzz = (ms) => {
+        try {
+          navigator.vibrate && navigator.vibrate(ms);
+        } catch (e) {}
+      };
 
       /* ---------- calendar, map, phones ---------- */
       const start = new Date(CONFIG.reception.start);
@@ -1421,17 +2211,15 @@
       const utcStamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
       const place = `${CONFIG.venueName}, ${CONFIG.venueAddress}, Dhaka`;
       const details = `${CONFIG.couple}. With love, from the bride's family.`;
-
       $("#gcalBtn").href =
         "https://calendar.google.com/calendar/render?action=TEMPLATE" +
         "&text=" + encodeURIComponent(CONFIG.reception.title) +
         "&dates=" + utcStamp(start) + "/" + utcStamp(end) +
         "&details=" + encodeURIComponent(details) +
         "&location=" + encodeURIComponent(place);
-
       const icsEscape = (t) => t.replace(/([,;\\])/g, "\\$1");
-      function icsText() {
-        return [
+      $("#icsBtn").addEventListener("click", () => {
+        const text = [
           "BEGIN:VCALENDAR",
           "VERSION:2.0",
           "PRODID:-//Farhana & Ishbat//Invitation//EN",
@@ -1452,11 +2240,8 @@
           "END:VEVENT",
           "END:VCALENDAR",
         ].join("\r\n");
-      }
-      $("#icsBtn").addEventListener("click", () => {
-        const blob = new Blob([icsText()], { type: "text/calendar;charset=utf-8" });
         const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
+        link.href = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" }));
         link.download = "farhana-ishbat-reception.ics";
         document.body.appendChild(link);
         link.click();
@@ -1465,10 +2250,8 @@
           link.remove();
         }, 1000);
       });
-
       $("#mapBtn").href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(CONFIG.mapQuery);
       const mapSrc = "https://maps.google.com/maps?q=" + encodeURIComponent(CONFIG.mapQuery) + "&t=m&z=15&ie=UTF8&iwloc=&output=embed";
-
       const phoneIcon =
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6.6 3.5h2.6l1.4 4-2 1.3a11 11 0 0 0 6.6 6.6l1.3-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2Z"/></svg>';
       CONFIG.rsvp.forEach((number, i) => {
@@ -1481,8 +2264,17 @@
         $("#phones").appendChild(a);
       });
 
-      /* ---------- countdown ---------- */
+      /* ---------- countdown: each number settles in as it changes ---------- */
       const pad2 = (n) => String(n).padStart(2, "0");
+      function setNum(id, value) {
+        const el = $(id);
+        if (el.textContent === value) return;
+        el.textContent = value;
+        if (reduceMotion) return;
+        el.classList.remove("tick");
+        void el.offsetWidth; // restart the animation
+        el.classList.add("tick");
+      }
       function tick() {
         const now = Date.now();
         if (now >= start.getTime()) {
@@ -1502,29 +2294,52 @@
         ms -= h * 36e5;
         const m = Math.floor(ms / 6e4);
         ms -= m * 6e4;
-        $("#cD").textContent = d;
-        $("#cH").textContent = pad2(h);
-        $("#cM").textContent = pad2(m);
-        $("#cS").textContent = pad2(Math.floor(ms / 1e3));
+        setNum("#cD", String(d));
+        setNum("#cH", pad2(h));
+        setNum("#cM", pad2(m));
+        setNum("#cS", pad2(Math.floor(ms / 1e3)));
         return true;
       }
       if (tick()) {
         const timer = setInterval(() => tick() || clearInterval(timer), 1000);
       }
 
-      /* ---------- the night sky ---------- */
+      /* ---------- the verse arrives word by word ---------- */
+      const ayah = $(".ayah");
+      const words = ayah.textContent.trim().split(/\s+/);
+      ayah.textContent = "";
+      words.forEach((w, i) => {
+        const s = document.createElement("span");
+        s.className = "w";
+        s.style.setProperty("--i", i);
+        s.textContent = w;
+        ayah.append(s, i < words.length - 1 ? " " : "");
+      });
+
+      /* ---------- sky, motes ---------- */
       const sky = $("#sky");
       for (let i = 0; i < 46; i++) {
         const s = document.createElement("i");
         s.style.left = (Math.random() * 100).toFixed(2) + "%";
         s.style.top = (Math.random() * 92).toFixed(2) + "%";
         s.style.setProperty("--z", (1 + Math.random() * 2.2).toFixed(1) + "px");
-        s.style.setProperty("--t", (2.4 + Math.random() * 3.5).toFixed(1) + "s");
+        s.style.setProperty("--t", (3 + Math.random() * 3.5).toFixed(1) + "s");
         s.style.setProperty("--d", (Math.random() * 4).toFixed(1) + "s");
         sky.appendChild(s);
       }
+      const motes = $("#motes");
+      for (let i = 0; i < 12; i++) {
+        const m = document.createElement("i");
+        m.className = "mote";
+        m.style.setProperty("--x", (8 + Math.random() * 84).toFixed(1) + "%");
+        m.style.setProperty("--z", (1.5 + Math.random() * 2.5).toFixed(1) + "px");
+        m.style.setProperty("--dur", (5 + Math.random() * 5).toFixed(1) + "s");
+        m.style.setProperty("--delay", (-Math.random() * 8).toFixed(1) + "s");
+        m.style.setProperty("--drift", (Math.random() * 40 - 20).toFixed(0) + "px");
+        motes.appendChild(m);
+      }
 
-      /* ---------- petals: watercolour roses and a few eucalyptus leaves ---------- */
+      /* ---------- petals ---------- */
       const PETALS = [
         "radial-gradient(circle at 30% 30%, #fde3d8, #f2a99a)",
         "radial-gradient(circle at 30% 30%, #fbd6cf, #e48a8b)",
@@ -1539,11 +2354,11 @@
         const st = p.style;
         st.setProperty("--x", (Math.random() * 100).toFixed(1) + "vw");
         st.setProperty("--drift", (Math.random() * 30 - 15).toFixed(1) + "vw");
-        st.setProperty("--dur", (loop ? 14 + Math.random() * 10 : 6 + Math.random() * 4).toFixed(1) + "s");
+        st.setProperty("--dur", (loop ? 16 + Math.random() * 10 : 8 + Math.random() * 4).toFixed(1) + "s");
         st.setProperty("--delay", delay.toFixed(2) + "s");
         st.setProperty("--s", (leaf ? 7 + Math.random() * 5 : 9 + Math.random() * 9).toFixed(1) + "px");
         st.setProperty("--rot", (Math.random() * 300 + 120).toFixed(0) + "deg");
-        st.setProperty("--flutter", (1.4 + Math.random() * 1.6).toFixed(2) + "s");
+        st.setProperty("--flutter", (1.8 + Math.random() * 1.6).toFixed(2) + "s");
         st.setProperty("--c", leaf ? LEAF : PETALS[Math.floor(Math.random() * PETALS.length)]);
         p.appendChild(document.createElement("i"));
         if (!loop) p.addEventListener("animationend", (e) => e.target === p && p.remove());
@@ -1552,35 +2367,128 @@
       function petalShower() {
         if (reduceMotion) return;
         const small = window.innerWidth < 600;
-        for (let i = 0; i < (small ? 36 : 60); i++) petal({ delay: Math.random() * 1.6 });
-        for (let i = 0; i < (small ? 8 : 12); i++) petal({ loop: true, delay: 4 + Math.random() * 16 });
+        for (let i = 0; i < (small ? 34 : 56); i++) petal({ delay: Math.random() * 2.2 });
+        for (let i = 0; i < (small ? 8 : 12); i++) petal({ loop: true, delay: 5 + Math.random() * 16 });
       }
 
-      /* ---------- "Ameen": a burst of gold stars ---------- */
-      function sparkle(x, y, n = 18) {
+      /* ---------- sparkles (one look for every burst) ---------- */
+      function sparkle(x, y, { n = 18, rise = false, colors = ["#c8a35a", "#c8a35a", "#e48a8b"] } = {}) {
         if (reduceMotion) return;
         for (let i = 0; i < n; i++) {
           const s = document.createElement("div");
-          s.className = "spark";
+          s.className = "spark" + (rise ? " rise" : "");
           const a = (Math.PI * 2 * i) / n + Math.random() * 0.4;
-          const r = 60 + Math.random() * 70;
+          const r = rise ? 20 + Math.random() * 60 : 60 + Math.random() * 70;
           s.style.left = x + "px";
           s.style.top = y + "px";
           s.style.setProperty("--dx", (Math.cos(a) * r).toFixed(0) + "px");
           s.style.setProperty("--dy", (Math.sin(a) * r - 30).toFixed(0) + "px");
           s.style.setProperty("--r", (Math.random() * 180).toFixed(0) + "deg");
-          s.style.color = i % 3 ? "#c8a35a" : "#e48a8b";
+          if (rise) s.style.animationDelay = (Math.random() * 500).toFixed(0) + "ms";
+          s.style.color = colors[i % colors.length];
           s.innerHTML = '<svg viewBox="0 0 24 24"><use href="#star8" width="24" height="24"/></svg>';
           s.addEventListener("animationend", () => s.remove());
           document.body.appendChild(s);
         }
       }
+      const centre = (el) => {
+        const r = el.getBoundingClientRect();
+        return [r.left + r.width / 2, r.top + r.height / 2];
+      };
+
+      /* ---------- lanterns at dusk ---------- */
+      const lanterns = $$(".lantern");
+      const LANTERN_NOTES = [659.25, 783.99, 987.77];
+      lanterns.forEach((l, i) =>
+        l.addEventListener("click", () => {
+          if (l.classList.contains("lit")) return;
+          l.classList.add("lit");
+          l.setAttribute("aria-pressed", "true");
+          l.setAttribute("aria-label", "Lantern lit");
+          bell(LANTERN_NOTES[i], 0, 2.6, 0.04);
+          buzz(12);
+          const [x, y] = centre(l);
+          sparkle(x, y + 20, { n: 10, colors: ["#f6d58a", "#fff1c4"] });
+          const lit = [...lanterns].filter((x) => x.classList.contains("lit")).length;
+          if (lit === lanterns.length) {
+            $("#night").classList.add("all-lit");
+            $("#lanternHint").hidden = true;
+            $("#litMsg").textContent = "May Allah fill their home with light, love and mercy.";
+            setTimeout(chime, 300);
+          }
+        }),
+      );
+
+      /* ---------- in loving memory ---------- */
+      if (CONFIG.memorial && CONFIG.memorial.enabled) {
+        $("#memText").textContent = CONFIG.memorial.text;
+        $("#memLamp").addEventListener("click", (e) => {
+          const lamp = e.currentTarget;
+          if (lamp.classList.contains("lit")) return;
+          lamp.classList.add("lit");
+          lamp.setAttribute("aria-pressed", "true");
+          lamp.setAttribute("aria-label", "Lamp lit");
+          $("#memHint").hidden = true;
+          $("#memDua").classList.add("show");
+          bell(523.25, 0, 3.4, 0.035);
+          bell(783.99, 0.3, 3, 0.02);
+          buzz(12);
+        });
+      } else {
+        $("#memorial").remove();
+      }
+
+      /* ---------- Ameen: stars rise from the button ---------- */
       $("#ameenBtn").addEventListener("click", (e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        sparkle(r.left + r.width / 2, r.top + r.height / 2);
+        const [x, y] = centre(e.currentTarget);
+        sparkle(x, y, { n: 22, rise: true });
+        bell(880, 0, 2.4, 0.035);
+        buzz(12);
         const t = $("#ameenThanks");
         t.textContent = "Ameen. JazakAllahu khairan for your dua.";
         t.classList.add("show");
+      });
+
+      /* ---------- duas & wishes (Netlify Forms) ---------- */
+      const form = $("#wishForm");
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const status = $("#formStatus");
+        const name = $("#wName").value.replace(/\s+/g, " ").trim();
+        const message = $("#wMsg").value.trim();
+        if (!name || !message) {
+          status.textContent = "Please write your name and a few words.";
+          (name ? $("#wMsg") : $("#wName")).focus();
+          return;
+        }
+        const button = $("#sendBtn");
+        button.disabled = true;
+        status.textContent = "Sending…";
+        try {
+          const res = await fetch("/", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: (() => {
+              const data = new URLSearchParams(new FormData(form));
+              data.set("form-name", "wishes"); // Netlify also injects this field: send it once
+              return data.toString();
+            })(),
+          });
+          if (!res.ok) throw new Error("status " + res.status);
+          status.textContent = "";
+          const [x, y] = centre(button);
+          sparkle(x, y, { n: 22, rise: true });
+          chime();
+          form.classList.add("sent");
+          await wait(700);
+          form.hidden = true;
+          $("#thanksText").textContent = `${name}, your dua is on its way to Farhana & Ishbat.`;
+          $("#thanks").hidden = false;
+          requestAnimationFrame(() => requestAnimationFrame(() => $("#thanks").classList.add("show")));
+        } catch (err) {
+          button.disabled = false;
+          status.textContent = "It didn’t send. Please try again, or call us using the numbers below.";
+        }
       });
 
       /* ---------- scroll reveal ---------- */
@@ -1594,22 +2502,23 @@
                     io.unobserve(e.target);
                   }
                 }),
-              { threshold: 0.12 },
+              { threshold: 0.14 },
             )
           : null;
 
-      /* ---------- music (optional) ---------- */
-      const bgm = $("#bgm");
-      const musicBtn = $("#musicBtn");
-      if (CONFIG.music) {
-        bgm.src = CONFIG.music;
-        musicBtn.classList.add("show");
-        musicBtn.onclick = () => (bgm.paused ? bgm.play() : bgm.pause());
-        bgm.onplay = () => musicBtn.classList.add("playing");
-        bgm.onpause = () => musicBtn.classList.remove("playing");
+      /* ---------- the card tilts gently under a mouse ---------- */
+      const card = $("#card");
+      if (!reduceMotion && window.matchMedia("(pointer: fine)").matches) {
+        card.addEventListener("pointermove", (e) => {
+          const r = card.getBoundingClientRect();
+          const x = (e.clientX - r.left) / r.width - 0.5;
+          const y = (e.clientY - r.top) / r.height - 0.5;
+          card.style.transform = `rotateY(${(x * 6).toFixed(2)}deg) rotateX(${(-y * 6).toFixed(2)}deg)`;
+        });
+        card.addEventListener("pointerleave", () => (card.style.transform = ""));
       }
 
-      /* ---------- share (always the plain link, never a guest's personal one) ---------- */
+      /* ---------- share (always the plain link) ---------- */
       const toast = (msg) => {
         const t = $("#toast");
         t.textContent = msg;
@@ -1646,7 +2555,7 @@
             await navigator.share(data);
             return;
           } catch (err) {
-            if (err && err.name === "AbortError") return; // closed the share sheet
+            if (err && err.name === "AbortError") return;
           }
         }
         try {
@@ -1657,28 +2566,118 @@
         }
       });
 
-      /* ---------- open the window ---------- */
-      let opened = false;
-      function openGate() {
-        if (opened) return;
-        opened = true;
-        $("#gate").classList.add("open");
-        if (CONFIG.music) bgm.play().catch(() => {});
-        setTimeout(petalShower, 450);
-        setTimeout(() => {
-          document.body.classList.remove("locked");
-          $("#mapFrame").src = mapSrc; // load the map only once the invitation is open
-          $$(".reveal").forEach((el) => (io ? io.observe(el) : el.classList.add("in")));
-        }, reduceMotion ? 0 : 1300);
+      /* ================= The opening sequence =================
+         press (the seal gives, a glint) → open (the doors swing in, the seal parts,
+         light rises beyond) → push (the view moves through the doorway) → fade
+         (the page takes over). About four seconds; Skip ends it at once. */
+      const gate = $("#gate");
+      const portal = $("#portal");
+      let stage = "idle";
+      let skipped = false;
+      const step = (name) => !skipped && gate.classList.add(name);
+
+      // Move through the doorway so the card waiting beyond lands exactly where the
+      // real card settles: when the gate fades, the card is already in place.
+      function aimThroughDoorway() {
+        const card = $("#card");
+        const p = portal.getBoundingClientRect();
+        const g = $(".ghost-card").getBoundingClientRect();
+        const c = card.getBoundingClientRect();
+        let m;
+        try {
+          m = new DOMMatrixReadOnly(getComputedStyle(card).transform);
+        } catch (e) {
+          m = new DOMMatrixReadOnly();
+        }
+        // the card waits slightly low (.js .card); aim for where it settles
+        const cx = c.left + c.width / 2 - m.e;
+        const cy = c.top + c.height / 2 - m.f;
+        let scale = card.offsetWidth / g.width;
+        if (!(scale > 0) || !isFinite(scale)) scale = 2;
+        scale = Math.min(Math.max(scale, 1.4), 3.2);
+        const ox = p.left + p.width / 2;
+        const oy = p.top + p.height / 2;
+        const gx = g.left + g.width / 2;
+        const gy = g.top + g.height / 2;
+        portal.style.setProperty("--px", (cx - ox - scale * (gx - ox)).toFixed(1) + "px");
+        portal.style.setProperty("--py", (cy - oy - scale * (gy - oy)).toFixed(1) + "px");
+        portal.style.setProperty("--ps", scale.toFixed(3));
+      }
+      function arrive() {
+        document.body.classList.remove("locked");
+        $("#mapFrame").src = mapSrc;
+        $("#card").classList.add("arrive", "write", "shine");
+        $$(".reveal").forEach((el) => (io ? io.observe(el) : el.classList.add("in")));
+      }
+      function finish() {
+        gate.classList.add("gone");
+        $("#skipBtn").hidden = true;
+        stage = "done";
+      }
+      async function openGate() {
+        if (stage !== "idle") return;
+        stage = "opening";
+        $("#skipBtn").hidden = reduceMotion;
+        step("s-press");
+        chime();
+        buzz(18);
+        await wait(320);
+        if (skipped) return;
+        step("s-open");
+        await wait(1200);
+        if (skipped) return;
+        aimThroughDoorway();
+        step("s-push");
+        setTimeout(() => !skipped && petalShower(), reduceMotion ? 0 : 500);
+        await wait(1500);
+        if (skipped) return;
+        arrive(); // the real card comes up beneath the gate…
+        await wait(350);
+        if (skipped) return;
+        step("s-fade"); // …and the gate dissolves away around it
+        await wait(950);
+        if (!skipped) finish();
+      }
+      function skip() {
+        if (stage !== "opening") return;
+        skipped = true;
+        arrive();
+        petalShower();
+        finish();
       }
       $("#openBtn").addEventListener("click", openGate);
-      $$(".door").forEach((d) => d.addEventListener("click", openGate));
+      $$(".leaf").forEach((d) => d.addEventListener("click", openGate));
+      $("#skipBtn").addEventListener("click", skip);
       document.addEventListener("keydown", (e) => {
-        if (!opened && (e.key === "Enter" || e.key === " ")) {
+        if (stage === "idle" && (e.key === "Enter" || e.key === " ") && !e.target.closest("button")) {
           e.preventDefault();
           openGate();
         }
       });
+
+      // the greeting writes itself in when the page loads
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          $("#gateDear").classList.add("write");
+          $(".gate-stage .bism").classList.add("shine");
+        }),
+      );
+      // henna dividers draw as they come into view
+      if (io) {
+        const hio = new IntersectionObserver(
+          (entries) =>
+            entries.forEach((e) => {
+              if (e.isIntersecting) {
+                e.target.classList.add("in");
+                hio.unobserve(e.target);
+              }
+            }),
+          { threshold: 0.6 },
+        );
+        $$(".henna").forEach((h) => hio.observe(h));
+      } else {
+        $$(".henna").forEach((h) => h.classList.add("in"));
+      }
     </script>
   </body>
 </html>

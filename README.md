@@ -8,7 +8,7 @@ Streamlit apps that make personalized wedding invitation cards.
 | `shyamal-app.py` | Shyamal & Tropa's cards (two templates) |
 | `shyamal-invitation-app.py` | Shyamal & Tropa's web invitation (`shyamal-invitation/`) |
 | `farhana-app.py` | Farhana Farin's wedding reception cards (bride's side) |
-| `farhana-invitation/` | Farhana's web invitation: version 1 at <https://farhana-farin.netlify.app>, version 2 at <https://farhana-farin.netlify.app/v2/> |
+| `farhana-invitation/` | Farhana's web invitation, live at <https://farhana-farin.netlify.app> |
 
 ## Farhana's card generator
 
@@ -28,34 +28,27 @@ Deploy on Streamlit Community Cloud with `farhana-app.py` as the main file and P
 ## Farhana's web invitation
 
 `farhana-invitation/` is one self-contained page (plain HTML/CSS/JS, no build step) in the card's
-watercolour theme. A Mughal arched window sealed with a rose-wax "F & I" seal opens onto the card,
-then: Surah Ar-Rum 30:21 under a mihrab, a countdown in eight-pointed stars, the reception at dusk
-(crescent moon, lanterns, calendar buttons, map), both families, the dua for newlyweds with a
-"Say Ameen" button, RSVP call buttons and a Share button.
+watercolour theme, live at <https://farhana-farin.netlify.app>.
 
+- **The opening:** a sealed doorway in a still ivory-and-gold arch frame. Tap the seal and it
+  gives a little; the doors swing inward in one movement while the seal parts along the seam, and
+  the view moves through the doorway onto the card. About 4 seconds, with a Skip button. A soft
+  chime is made in the browser (no audio files), with a mute button that the browser remembers.
+- **Then:** Surah Ar-Rum 30:21 word by word under a mihrab, a countdown in eight-pointed stars,
+  the reception at dusk (crescent moon, three lanterns guests can light, calendar buttons, map),
+  both families, a lamp lit in loving memory of the bride's late father and younger brother, the
+  dua for newlyweds with "Say Ameen", a form to send a dua or wish, RSVP call buttons and Share.
+- **One motion system:** the curves and lengths at the top of the stylesheet drive every
+  animation: doors, petals, reveals, countdown, sparkles.
 - **Personal links:** add `?to=` and a name, e.g.
   `https://farhana-farin.netlify.app/?to=Mr.%20Rahim%20Uddin`, and the page greets that guest by
   name. Without it, it says "Dear Family & Friends". Share always passes on the plain link.
-- **Editing:** dates, venue, map search, RSVP numbers and optional music are in the `CONFIG` block
-  at the bottom of `index.html`.
+- **Editing:** dates, venue, map search, RSVP numbers and the memorial text are in the `CONFIG`
+  block near the bottom of `index.html` (set `memorial.enabled: false` to remove that section).
+- **Old links:** there used to be a second version at `/v2/`. `_redirects` sends those links,
+  including personal `?to=` links, to the invitation at the root.
 - **Redeploying:** drag the `farhana-invitation` folder onto the project's Deploys page on Netlify,
   or run `npx netlify-cli deploy --prod --dir farhana-invitation --site farhana-farin`.
-  This publishes both versions.
-
-### Version 2 (`farhana-invitation/v2/`, live at `/v2/`)
-
-Same theme and content, slower and more cinematic, with more to do:
-
-- **The opening:** tap the seal and a gold ring fills, the wax seal cracks and falls, the latch
-  lifts, and the heavy doors swing inward while warm light and dust spill out and the view moves
-  in. About 6 seconds, with a Skip button. Soft chimes are made in the browser (no audio files),
-  with a mute button that the browser remembers.
-- **One motion system:** the curves and lengths at the top of the stylesheet drive every
-  animation: doors, petals, reveals, countdown, sparkles.
-- **Interactive moments:** the guest's name writes itself in, the verse arrives word by word, the
-  henna dividers draw themselves, guests light three lanterns in the dusk sky, light a lamp for
-  the bride's late father (set `memorial.enabled: false` in `CONFIG` to remove that section), say
-  Ameen, and send a dua or wish.
 - **Duas & wishes:** the form uses Netlify Forms (form detection is on for the project). Messages
   appear under Forms → `wishes` on Netlify, with the guest's name, whether they'll come, and the
   name from their personal link. Netlify's spam filter is automatic, so check the Spam list now
@@ -80,7 +73,8 @@ available.
 To run the invitation's tests against the live site instead of a local copy:
 
 ```bash
-INVITATION_URL=https://farhana-farin.netlify.app/ pytest tests/test_farhana_invitation.py tests/test_farhana_invitation_v2.py
+INVITATION_URL=https://farhana-farin.netlify.app/ pytest tests/test_farhana_invitation.py
 ```
 
-(The tests catch the dua form's request in the browser, so they never post a real message.)
+(The tests catch the dua form's request in the browser, so they never post a real message. Run
+against the live site, they also check that old `/v2/` links redirect to the invitation.)

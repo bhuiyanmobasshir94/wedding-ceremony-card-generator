@@ -1,0 +1,5 @@
+# The invitation used to have a second version at /v2/. Links already shared
+# there (including personal ?to= links, whose query Netlify carries over) now
+# open the one invitation at the root.
+/v2     /    301!
+/v2/*   /    301!
