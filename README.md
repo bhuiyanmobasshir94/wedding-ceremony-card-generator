@@ -8,6 +8,7 @@ Streamlit apps that make personalized wedding invitation cards.
 | `shyamal-app.py` | Shyamal & Tropa's cards (two templates) |
 | `shyamal-invitation-app.py` | Shyamal & Tropa's web invitation (`shyamal-invitation/`) |
 | `farhana-app.py` | Farhana Farin's wedding reception cards (bride's side) |
+| `farhana-invitation/` | Farhana's web invitation, live at <https://farhana-farin.netlify.app> |
 
 ## Farhana's card generator
 
@@ -24,6 +25,25 @@ Streamlit apps that make personalized wedding invitation cards.
 Deploy on Streamlit Community Cloud with `farhana-app.py` as the main file and Python 3.12
 (Advanced settings).
 
+## Farhana's web invitation
+
+`farhana-invitation/` is one self-contained page (plain HTML/CSS/JS, no build step) in the card's
+watercolour theme. A Mughal arched window sealed with a rose-wax "F & I" seal opens onto the card,
+then: Surah Ar-Rum 30:21 under a mihrab, a countdown in eight-pointed stars, the reception at dusk
+(crescent moon, lanterns, calendar buttons, map), both families, the dua for newlyweds with a
+"Say Ameen" button, RSVP call buttons and a Share button.
+
+- **Personal links:** add `?to=` and a name, e.g.
+  `https://farhana-farin.netlify.app/?to=Mr.%20Rahim%20Uddin`, and the page greets that guest by
+  name. Without it, it says "Dear Family & Friends". Share always passes on the plain link.
+- **Editing:** dates, venue, map search, RSVP numbers and optional music are in the `CONFIG` block
+  at the bottom of `index.html`.
+- **Redeploying:** drag the `farhana-invitation` folder onto the project's Deploys page on Netlify,
+  or run `npx netlify-cli deploy --prod --dir farhana-invitation --site farhana-farin`.
+- **"Powered by Netlify" badge:** new free-plan projects show it. Turn it off under
+  Project configuration → General → Powered by Netlify badge, if the plan allows it. The page
+  leaves room for it at the bottom either way.
+
 ## Tests
 
 ```bash
@@ -35,3 +55,9 @@ pytest -m "not e2e"    # skip the browser tests
 The browser tests start the app with `streamlit run` and use Playwright with Chrome if it's
 installed (otherwise run `playwright install chromium`). They're skipped if Playwright isn't
 available.
+
+To run the invitation's tests against the live site instead of a local copy:
+
+```bash
+INVITATION_URL=https://farhana-farin.netlify.app/ pytest tests/test_farhana_invitation.py
+```
