@@ -28,7 +28,7 @@ def farhana():
 
 
 # --- the web invitation (farhana-invitation/) in a real browser -------------------
-SITE = REPO / "farhana-invitation"
+SITE = REPO / "farhana-invitation" / "site"  # what Netlify publishes
 
 
 @pytest.fixture(scope="session")

@@ -2043,23 +2043,21 @@
         <p class="ameen-thanks" id="ameenThanks" role="status" aria-live="polite"></p>
       </section>
 
-      <!-- ================= Duas & wishes (Netlify Forms) ================= -->
+      <!-- ================= Duas & wishes (saved by /api/wishes; the family reads them on their private page) ================= -->
       <section class="sec reveal" id="wishes" aria-labelledby="wishTitle">
         <svg class="henna" aria-hidden="true"><use href="#henna" /></svg>
         <p class="eyebrow" style="margin-top: 18px">Send your love</p>
         <h2 id="wishTitle">Duas &amp; Wishes</h2>
         <p class="lede">Write a dua or a few words for Farhana &amp; Ishbat. It goes privately to the bride’s family.</p>
-        <form class="wish-card" id="wishForm" name="wishes" method="POST" data-netlify="true" netlify-honeypot="bot-field">
-          <input type="hidden" name="form-name" value="wishes" />
-          <input type="hidden" name="subject" value="A dua for Farhana & Ishbat (%{submissionId})" />
+        <form class="wish-card" id="wishForm" name="wishes" method="POST" action="/api/wishes">
           <input type="hidden" name="invite_link_name" id="inviteName" value="" />
           <p class="hp"><label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off" /></label></p>
           <label class="field"><span>Your name</span><input name="name" id="wName" required maxlength="80" autocomplete="name" /></label>
           <label class="field"><span>Your dua or wish</span><textarea name="message" id="wMsg" required maxlength="1200"></textarea></label>
           <fieldset class="choices">
             <legend>Will you join us?</legend>
-            <label class="choice"><input type="radio" name="attending" value="Yes, In shaa Allah" /><span>Yes, In shaa Allah</span></label>
-            <label class="choice"><input type="radio" name="attending" value="Sadly, I can't" /><span>Sadly, I can’t</span></label>
+            <label class="choice"><input type="radio" name="attending" value="yes" /><span>Yes, In shaa Allah</span></label>
+            <label class="choice"><input type="radio" name="attending" value="no" /><span>Sadly, I can’t</span></label>
           </fieldset>
           <button class="btn solid send" id="sendBtn" type="submit">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3.5 6.5h17v11h-17z" /><path d="m3.5 7 8.5 6.5L20.5 7" /></svg>
@@ -2449,7 +2447,7 @@
         t.classList.add("show");
       });
 
-      /* ---------- duas & wishes (Netlify Forms) ---------- */
+      /* ---------- duas & wishes: sent to the wishes backend ---------- */
       const form = $("#wishForm");
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -2465,16 +2463,17 @@
         button.disabled = true;
         status.textContent = "Sending…";
         try {
-          const res = await fetch("/", {
+          const res = await fetch(form.getAttribute("action"), {
             method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: (() => {
-              const data = new URLSearchParams(new FormData(form));
-              data.set("form-name", "wishes"); // Netlify also injects this field: send it once
-              return data.toString();
-            })(),
+            headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+            body: new URLSearchParams(new FormData(form)).toString(),
           });
-          if (!res.ok) throw new Error("status " + res.status);
+          if (!res.ok) {
+            const reason = await res.json().catch(() => ({}));
+            const err = new Error("status " + res.status);
+            if ((res.status === 400 || res.status === 429) && reason.error) err.say = reason.error; // e.g. too many at once
+            throw err;
+          }
           status.textContent = "";
           const [x, y] = centre(button);
           sparkle(x, y, { n: 22, rise: true });
@@ -2487,7 +2486,7 @@
           requestAnimationFrame(() => requestAnimationFrame(() => $("#thanks").classList.add("show")));
         } catch (err) {
           button.disabled = false;
-          status.textContent = "It didn’t send. Please try again, or call us using the numbers below.";
+          status.textContent = err.say || "It didn’t send. Please try again, or call us using the numbers below.";
         }
       });
 

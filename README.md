@@ -8,7 +8,7 @@ Streamlit apps that make personalized wedding invitation cards.
 | `shyamal-app.py` | Shyamal & Tropa's cards (two templates) |
 | `shyamal-invitation-app.py` | Shyamal & Tropa's web invitation (`shyamal-invitation/`) |
 | `farhana-app.py` | Farhana Farin's wedding reception cards (bride's side) |
-| `farhana-invitation/` | Farhana's web invitation, live at <https://farhana-farin.netlify.app> |
+| `farhana-invitation/` | Farhana's web invitation, live at <https://farhana-farin.netlify.app>, with a tiny backend for the duas & wishes |
 
 ## Farhana's card generator
 
@@ -27,8 +27,17 @@ Deploy on Streamlit Community Cloud with `farhana-app.py` as the main file and P
 
 ## Farhana's web invitation
 
-`farhana-invitation/` is one self-contained page (plain HTML/CSS/JS, no build step) in the card's
-watercolour theme, live at <https://farhana-farin.netlify.app>.
+`farhana-invitation/` is the Netlify project for the invitation, live at
+<https://farhana-farin.netlify.app>:
+
+| Path | What it is |
+|---|---|
+| `site/index.html` | The invitation: one self-contained page (plain HTML/CSS/JS) in the card's watercolour theme |
+| `site/family/index.html` | The family's private page for reading the duas & wishes |
+| `netlify/functions/wishes.mjs` | The backend at `/api/wishes`, storing wishes in Netlify Blobs |
+| `netlify/lib/wishes.mjs` | The backend's logic (no Netlify imports, so it's easy to test) |
+| `tests/wishes.test.mjs` | The backend's tests (`npm test`, or `node --test tests/*.test.mjs`) |
+| `netlify.toml`, `package.json` | Publishes `site/`, bundles the function with `@netlify/blobs` |
 
 - **The opening:** a sealed doorway in a still ivory-and-gold arch frame. Tap the seal and it
   gives a little; the doors swing inward in one movement while the seal parts along the seam, and
@@ -44,16 +53,28 @@ watercolour theme, live at <https://farhana-farin.netlify.app>.
   `https://farhana-farin.netlify.app/?to=Mr.%20Rahim%20Uddin`, and the page greets that guest by
   name. Without it, it says "Dear Family & Friends". Share always passes on the plain link.
 - **Editing:** dates, venue, map search, RSVP numbers and the memorial text are in the `CONFIG`
-  block near the bottom of `index.html` (set `memorial.enabled: false` to remove that section).
+  block near the bottom of `site/index.html` (set `memorial.enabled: false` to remove that section).
 - **Old links:** there used to be a second version at `/v2/`. `_redirects` sends those links,
   including personal `?to=` links, to the invitation at the root.
-- **Redeploying:** drag the `farhana-invitation` folder onto the project's Deploys page on Netlify,
-  or run `npx netlify-cli deploy --prod --dir farhana-invitation --site farhana-farin`.
-- **Duas & wishes:** the form uses Netlify Forms (form detection is on for the project). Messages
-  appear under Forms → `wishes` on Netlify, with the guest's name, whether they'll come, and the
-  name from their personal link. Netlify's spam filter is automatic, so check the Spam list now
-  and then for genuine messages. Turn on email notifications under Forms → Submission
-  notifications.
+- **Redeploying:** from inside `farhana-invitation/`, run
+  `npx netlify-cli deploy --prod --site farhana-farin`. Netlify installs `@netlify/blobs` and
+  bundles the function. (Dragging the folder onto Netlify's Deploys page would publish the pages
+  but not the backend.)
+- **Duas & wishes:** the form posts to `/api/wishes`, which keeps each wish in Netlify Blobs (a
+  store called `wishes`) with the guest's name, their words, whether they'll come, the name from
+  their personal link and the time. It works without JavaScript too. A hidden field catches bots,
+  and one visitor can send at most 12 wishes an hour.
+- **The family's page:** <https://farhana-farin.netlify.app/family/> lists every wish, newest first,
+  with counts and filters (joining / can't come). Family members can remove spam, download a
+  spreadsheet (CSV), and copy a private family link that opens the page without typing the
+  passcode. The page remembers the passcode on that device until someone taps Lock. Nothing on
+  the invitation links to it, and it's never indexed or cached.
+- **The passcode** is the `WISHES_PASSCODE` environment variable on the Netlify project (Project
+  configuration → Environment variables). Change it there and redeploy, and every saved passcode
+  and family link stops working. Without it, nobody can read the wishes. After 10 wrong tries in
+  an hour, that visitor has to wait. The backend can also take an earlier wish with its original
+  time, if the request carries the passcode (that's how the first three test wishes from the old
+  Netlify Forms setup were brought across).
 - **"Powered by Netlify" badge:** new free-plan projects show it. Turn it off under
   Project configuration → General → Powered by Netlify badge, if the plan allows it. The page
   leaves room for it at the bottom either way.
@@ -73,8 +94,10 @@ available.
 To run the invitation's tests against the live site instead of a local copy:
 
 ```bash
-INVITATION_URL=https://farhana-farin.netlify.app/ pytest tests/test_farhana_invitation.py
+INVITATION_URL=https://farhana-farin.netlify.app/ pytest tests/test_farhana_invitation.py tests/test_farhana_family_page.py
 ```
 
-(The tests catch the dua form's request in the browser, so they never post a real message. Run
-against the live site, they also check that old `/v2/` links redirect to the invitation.)
+(The browser tests answer `/api/wishes` themselves, so they never post, read or remove a real
+wish. Run against the live site, they also check that old `/v2/` links redirect to the
+invitation.) `tests/test_farhana_wishes_backend.py` runs the backend's own Node tests if Node.js
+is installed.

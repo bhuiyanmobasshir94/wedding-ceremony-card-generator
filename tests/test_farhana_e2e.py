@@ -21,6 +21,7 @@ from helpers import make_xlsx
 
 pytestmark = pytest.mark.e2e
 sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
 
 LIST_TAB = "📋 Guest list (Excel)"
 SINGLE_TAB = "✉️ Single guest"
@@ -244,5 +245,6 @@ def test_a_failed_request_clears_the_last_result(page, tmp_path):
 
     submit_list(page, column="Phone Number")
     page.get_by_text("Couldn't find a column called “Phone Number”", exact=False).wait_for(timeout=30_000)
-    assert page.get_by_role("button", name=re.compile("Download all")).count() == 0
-    assert page.get_by_text("cards are ready", exact=False).count() == 0
+    # Streamlit can show the error a moment before it clears the previous run's output
+    expect(page.get_by_role("button", name=re.compile("Download all"))).to_have_count(0, timeout=10_000)
+    expect(page.get_by_text("cards are ready", exact=False)).to_have_count(0, timeout=10_000)

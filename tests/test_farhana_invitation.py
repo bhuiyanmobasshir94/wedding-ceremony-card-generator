@@ -4,6 +4,7 @@ Most tests run with reduced motion so the opening finishes at once; the opening
 sequence itself is tested at full length. Served locally by default; to check the
 deployed site:  INVITATION_URL=https://farhana-farin.netlify.app/ pytest tests/test_farhana_invitation.py
 """
+import json
 import re
 import time
 from datetime import datetime, timezone
@@ -18,7 +19,8 @@ from conftest import REPO
 pytestmark = pytest.mark.e2e
 pytest.importorskip("playwright.sync_api")
 
-SITE = REPO / "farhana-invitation"
+PROJECT = REPO / "farhana-invitation"  # the Netlify project: site/ plus the wishes backend
+SITE = PROJECT / "site"  # what Netlify publishes
 PAGE = SITE / "index.html"
 LIVE_URL = "https://farhana-farin.netlify.app/"
 START_UTC = datetime(2026, 12, 28, 13, 0, tzinfo=timezone.utc)  # 7:00 PM in Dhaka
@@ -91,9 +93,14 @@ def test_link_preview_tags():
 
 
 def test_site_folder_holds_only_what_is_published():
-    """One invitation at the root; no other versions."""
+    """One invitation at the root (no other versions), and the family's page for the wishes."""
     assert sorted(p.name for p in SITE.iterdir()) == [
-        "_redirects", "apple-touch-icon.png", "bismillah.png", "favicon.png", "floral.jpg", "index.html", "og-image.jpg",
+        "_redirects", "apple-touch-icon.png", "bismillah.png", "family", "favicon.png", "floral.jpg", "index.html", "og-image.jpg",
+    ]
+    assert sorted(p.name for p in (SITE / "family").iterdir()) == ["index.html"]
+    # the backend's code sits beside site/, never inside it
+    assert sorted(p.name for p in PROJECT.iterdir() if p.name not in ("node_modules", ".netlify")) == [
+        ".gitignore", "netlify", "netlify.toml", "package-lock.json", "package.json", "site", "tests",
     ]
 
 
@@ -122,13 +129,13 @@ def test_old_version_links_lead_to_the_invitation(site_url):
             assert location in (expected, site_url.rstrip("/") + expected), (path, location)
 
 
-def test_wishes_form_is_ready_for_netlify():
+def test_wishes_form_posts_to_the_backend():
+    """The form posts to /api/wishes (with or without JavaScript), not to Netlify Forms."""
     parser = parse()[0]
     (form,) = parser.forms
-    assert form["name"] == "wishes" and form["method"] == "POST"
-    assert form["data-netlify"] == "true" and form["netlify-honeypot"] == "bot-field"
-    for field in ("form-name", "subject", "invite_link_name", "bot-field", "name", "message", "attending"):
-        assert field in parser.fields, field
+    assert form["name"] == "wishes" and form["method"] == "POST" and form["action"] == "/api/wishes"
+    assert "data-netlify" not in form and "netlify-honeypot" not in form
+    assert sorted(parser.fields) == sorted(["invite_link_name", "bot-field", "name", "message", "attending", "attending"])
 
 
 # --- the opening ------------------------------------------------------------------
@@ -382,17 +389,19 @@ def test_sound_toggle_is_remembered(inv):
 
 
 # --- duas & wishes ----------------------------------------------------------------------
-def capture_posts(page, status=200):
+def capture_posts(page, status=201, reply=None):
+    """Catch what the form sends to the wishes backend, and answer as the backend would."""
     posts = []
 
     def handle(route):
         if route.request.method == "POST":
             posts.append(route.request)
-            route.fulfill(status=status, body="ok" if status == 200 else "error")
+            body = reply or ({"ok": True, "id": "2026-12-17T08-00-00-000Z-0000abcd"} if status < 400 else {"ok": False, "error": "Server trouble."})
+            route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
         else:
             route.continue_()
 
-    page.route("**/*", handle)
+    page.route("**/api/wishes", handle)
     return posts
 
 
@@ -408,13 +417,14 @@ def test_send_a_dua(inv):
     page.wait_for_selector("#thanks.show")
     assert len(posts) == 1
     request = posts[0]
-    assert request.url.rstrip("/") == p.base.rstrip("/")
+    assert request.url == p.base + "api/wishes"
     assert request.headers["content-type"] == "application/x-www-form-urlencoded"
+    assert request.headers["accept"] == "application/json"
     fields = parse_qs(request.post_data, keep_blank_values=True)
-    assert fields["form-name"] == ["wishes"]  # once, even if Netlify injects its own
+    assert sorted(fields) == ["attending", "bot-field", "invite_link_name", "message", "name"]
     assert fields["name"] == ["Mr. Rahim Uddin"]
     assert fields["message"] == ["May Allah bless your marriage with love, mercy and barakah."]
-    assert fields["attending"] == ["Yes, In shaa Allah"]
+    assert fields["attending"] == ["yes"]
     assert fields["invite_link_name"] == ["Mr. Rahim Uddin"]
     assert fields["bot-field"] == [""]
     assert page.is_hidden("#wishForm")
@@ -432,6 +442,18 @@ def test_dua_needs_a_name_and_message(inv):
     page.click("#sendBtn")
     assert page.inner_text("#formStatus") == "Please write your name and a few words."
     assert posts == []
+
+
+def test_dua_turned_away_says_why(inv):
+    p = inv()
+    capture_posts(p.page, status=429, reply={"ok": False, "error": "You’ve sent several wishes already. Please try again a little later."})
+    page = p.open()
+    p.open_invitation()
+    page.fill("#wName", "Mrs. Nasrin Akter")
+    page.fill("#wMsg", "Mubarak to you both.")
+    page.click("#sendBtn")
+    page.wait_for_function("document.getElementById('formStatus').textContent.startsWith('You’ve sent')")
+    assert page.is_enabled("#sendBtn") and page.is_hidden("#thanks")
 
 
 def test_dua_that_fails_to_send_can_be_retried(inv):
