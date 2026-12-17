@@ -1280,7 +1280,7 @@
 
       /* in loving memory */
       .mem-names {
-        margin: 6px 0 0;
+        margin: clamp(18px, 5vw, 26px) 0 0; /* the heading stands apart; the two names read as a pair beneath it */
       }
       .mem-person {
         margin: 0;
@@ -1314,7 +1314,7 @@
         height: 11px;
       }
       .memorial .mem-text {
-        margin: 10px auto 0;
+        margin: 16px auto 0;
         max-width: 400px;
         font-style: italic;
         color: var(--ink);
