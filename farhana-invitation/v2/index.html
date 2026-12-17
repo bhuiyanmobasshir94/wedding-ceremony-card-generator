@@ -230,7 +230,16 @@
         fill-opacity: 1;
       }
 
-      /* ================= The opening ================= */
+      /* ================= The opening =================
+         A sealed doorway in a fixed ivory-and-gold frame. On a tap the seal gives a
+         little, the doors swing inward in one weighted movement (the wax seal parts
+         along the seam, each half travelling with its door), soft light and the card
+         wait beyond, the view moves through the doorway, and the page takes over. */
+      @property --shade {
+        syntax: "<number>";
+        inherits: true;
+        initial-value: 0;
+      }
       .gate {
         display: none;
       }
@@ -243,6 +252,11 @@
         place-items: center;
         overflow: hidden;
         background: #efd9d2;
+        transition: opacity 900ms var(--ease);
+      }
+      .gate.s-fade {
+        opacity: 0;
+        pointer-events: none;
       }
       .gate.gone {
         display: none;
@@ -258,8 +272,7 @@
         justify-content: center;
         padding: max(13svh, 64px) calc(var(--gw) * 0.1) max(9svh, 40px);
         box-shadow: 0 0 60px rgba(120, 60, 60, 0.25);
-        transform-origin: 50% 58%;
-        transition: transform calc(var(--t-door) + 600ms) var(--ease-io);
+        overflow: hidden; /* on wide screens the doorway stays inside the invitation's column */
       }
       .gate-stage .bism {
         width: min(62%, 300px);
@@ -274,7 +287,7 @@
         color: var(--gold);
       }
       .gate-dear {
-        margin: 0 0 10px;
+        margin: 0 0 14px;
         max-width: 100%;
         font-family: var(--script);
         font-size: clamp(24px, calc(var(--gw) * 0.074), 32px);
@@ -296,41 +309,78 @@
         clip-path: inset(-20% 0 -20% 0);
         transition: clip-path var(--t4) var(--ease-io);
       }
-      .doors {
+      .gate-stage .bism,
+      .salaam,
+      .gate-dear,
+      .tap {
+        transition: opacity var(--t2) var(--ease);
+      }
+      .gate.s-push .gate-stage .bism,
+      .gate.s-push .salaam,
+      .gate.s-push .gate-dear,
+      .gate.s-push .tap {
+        opacity: 0;
+      }
+
+      /* the doorway: it is what the view moves into */
+      .portal {
         position: relative;
-        width: min(calc(var(--gw) * 0.6), 320px, calc((100svh - 290px) * 0.5714));
+        width: min(calc(var(--gw) * 0.6), 320px, calc((100svh - 300px) * 0.5714));
         min-width: 150px;
         aspect-ratio: 400 / 700;
-        perspective: 1300px;
         flex: none;
+        transform-origin: 50% 50%;
+        transition: transform 2000ms var(--ease-io);
       }
-      /* behind the doors: warm light, slow rays and drifting dust */
-      .inside {
+      .gate.s-push .portal {
+        transform: translate(var(--px, 0px), var(--py, 0px)) scale(var(--ps, 2));
+      }
+      .opening {
         position: absolute;
         inset: 0;
         -webkit-clip-path: url(#archClip);
         clip-path: url(#archClip);
-        background: radial-gradient(ellipse 80% 70% at 50% 62%, #fffaf0 0%, #ffe8b8 30%, #f6c08a 62%, #e89a7c 100%);
-        overflow: hidden;
+        perspective: 820px;
+        perspective-origin: 50% 52%;
       }
-      .rays {
+      /* beyond the doors: soft light, and the card waiting */
+      .beyond {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(ellipse 95% 75% at 50% 46%, #fffaf3 0%, #fbeade 48%, #f1cdc2 100%);
+      }
+      .beyond::after {
+        content: ""; /* the recess: a little depth inside the frame */
+        position: absolute;
+        inset: 0;
+        box-shadow: inset 0 0 34px 6px rgba(110, 50, 55, 0.28);
+      }
+      .ghost-card {
         position: absolute;
         left: 50%;
-        top: 60%;
-        width: 260%;
-        aspect-ratio: 1;
+        top: 53%;
+        width: 70%;
+        aspect-ratio: 9 / 16;
         transform: translate(-50%, -50%);
-        background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.55) 0deg 6deg, rgba(255, 255, 255, 0) 6deg 18deg);
-        -webkit-mask: radial-gradient(circle, #000 0%, transparent 60%);
-        mask: radial-gradient(circle, #000 0%, transparent 60%);
-        opacity: 0;
-        animation: spin 40s linear infinite;
-        transition: opacity var(--t4) var(--ease);
+        background: #fbf3ef url(../floral.jpg) center / cover no-repeat;
+        border-radius: 2px;
+        box-shadow: 0 11px 23px -8px rgba(120, 50, 55, 0.45);
       }
-      @keyframes spin {
-        to {
-          transform: translate(-50%, -50%) rotate(360deg);
-        }
+      .ghost-card::before {
+        content: "";
+        position: absolute;
+        inset: 7.4%;
+        border: 0.7px solid var(--gold); /* ≈ the card's 1.5px once the view has moved in */
+      }
+      .beyond .glow {
+        position: absolute;
+        inset: -10%;
+        background: radial-gradient(ellipse 55% 45% at 50% 46%, rgba(255, 249, 232, 0.95), rgba(255, 242, 220, 0.45) 50%, rgba(255, 242, 220, 0) 78%);
+        opacity: 0;
+        transition: opacity 2600ms var(--ease) 400ms;
+      }
+      .gate.s-open .beyond .glow {
+        opacity: 1;
       }
       .mote {
         position: absolute;
@@ -340,116 +390,100 @@
         height: var(--z);
         border-radius: 50%;
         background: #fff6d8;
-        box-shadow: 0 0 6px 2px rgba(255, 230, 170, 0.8);
+        box-shadow: 0 0 5px 1px rgba(255, 230, 170, 0.7);
         opacity: 0;
         animation: rise var(--dur) linear var(--delay) infinite;
       }
       @keyframes rise {
-        10% {
-          opacity: 0.9;
+        12% {
+          opacity: 0.7;
         }
-        90% {
-          opacity: 0.6;
+        88% {
+          opacity: 0.45;
         }
         100% {
           opacity: 0;
-          transform: translate(var(--drift), -110%);
+          transform: translate(var(--drift), -105%);
         }
       }
-      .seam {
-        position: absolute;
-        left: 50%;
-        top: 3%;
-        bottom: 2%;
-        width: 3px;
-        transform: translateX(-50%);
-        background: linear-gradient(180deg, transparent, #fff1c9 20%, #ffe2a2 60%, transparent);
-        box-shadow: 0 0 14px 4px rgba(255, 214, 150, 0.7);
-        border-radius: 3px;
-        opacity: 0.35;
-        animation: seamGlow 3.2s var(--ease-io) infinite;
-        z-index: 1;
-      }
-      @keyframes seamGlow {
-        50% {
-          opacity: 0.8;
-        }
-      }
-      .door {
+      /* the two door leaves, hinged at the frame */
+      .leaf {
         position: absolute;
         top: 0;
         height: 100%;
         width: 50%;
-        z-index: 2;
         cursor: pointer;
-        filter: drop-shadow(0 6px 10px rgba(110, 50, 50, 0.25)) brightness(1);
-        transition:
-          transform var(--t-door) var(--ease-door),
-          filter var(--t-door) var(--ease-door);
+        transition: transform 2800ms var(--ease-door);
       }
-      .door svg {
+      .leaf > svg {
+        position: absolute;
+        inset: 0;
         width: 100%;
         height: 100%;
         overflow: visible;
+        --shade: 0;
+        transition: --shade 2800ms var(--ease-door);
       }
-      .door.left {
+      .leaf.left {
         left: 0;
-        transform-origin: left center;
+        transform-origin: 0 50%;
       }
-      .door.right {
+      .leaf.right {
         right: 0;
-        transform-origin: right center;
+        transform-origin: 100% 50%;
       }
-      .latch {
-        position: absolute;
-        left: 50%;
-        top: 57.5%;
-        width: 30%;
-        height: 2.2%;
-        transform: translate(-50%, -50%);
-        border-radius: 99px;
-        background: linear-gradient(180deg, #e5c271, #a8772b);
-        box-shadow: 0 1px 2px rgba(60, 30, 10, 0.4);
-        z-index: 3;
-        transition:
-          transform var(--t2) var(--ease),
-          opacity var(--t2) var(--ease);
+      .gate.s-open .leaf.left {
+        transform: rotateY(74deg);
       }
-      .seal {
+      .gate.s-open .leaf.right {
+        transform: rotateY(-74deg);
+      }
+      .gate.s-open .leaf > svg {
+        --shade: 0.62; /* turning away from the light */
+      }
+      /* the wax seal sits across the seam; each door carries half of it */
+      .seal-half {
         position: absolute;
-        left: 50%;
         top: 57.5%;
-        width: 40%;
+        width: 80%;
         aspect-ratio: 1;
-        transform: translate(-50%, -50%);
-        border: 0;
-        padding: 0;
-        border-radius: 50%;
-        cursor: pointer;
-        background: none;
-        z-index: 4;
-        -webkit-tap-highlight-color: transparent;
+        transform: translateY(-50%);
+        filter: drop-shadow(0 3px 4px rgba(80, 20, 30, 0.3));
       }
-      .seal-body {
-        position: absolute;
-        inset: 0;
-        animation: breathe 3.2s var(--ease-io) infinite;
+      .leaf.left .seal-half {
+        right: -40%;
+        clip-path: inset(-10% 50% -10% -10%);
       }
-      .half {
-        position: absolute;
-        inset: 0;
-        filter: drop-shadow(0 4px 6px rgba(80, 20, 30, 0.35));
+      .leaf.right .seal-half {
+        left: -40%;
+        clip-path: inset(-10% -10% -10% 50%);
       }
-      .half svg {
+      .seal-half svg {
         width: 100%;
         height: 100%;
         overflow: visible;
       }
-      .half.l {
-        clip-path: polygon(0 0, 52% 0, 47% 18%, 54% 34%, 46% 52%, 53% 70%, 48% 86%, 52% 100%, 0 100%);
+      .seal-half::after {
+        content: ""; /* a glint that passes over the wax when it's pressed */
+        position: absolute;
+        inset: 8%;
+        border-radius: 50%;
+        background: linear-gradient(110deg, transparent 38%, rgba(255, 246, 220, 0.75) 50%, transparent 62%);
+        background-size: 250% 100%;
+        background-position: 120% 0;
+        opacity: 0;
       }
-      .half.r {
-        clip-path: polygon(52% 0, 100% 0, 100% 100%, 52% 100%, 48% 86%, 53% 70%, 46% 52%, 54% 34%, 47% 18%);
+      .gate.s-press .seal-half {
+        animation: sealPress 420ms var(--ease);
+      }
+      .gate.s-press .seal-half::after {
+        opacity: 1;
+        animation: sheen 900ms var(--ease-io) forwards;
+      }
+      @keyframes sealPress {
+        45% {
+          transform: translateY(-50%) scale(0.95);
+        }
       }
       .mono {
         position: absolute;
@@ -463,148 +497,68 @@
         color: #f6dfa8;
         text-shadow: 0 1px 1px rgba(60, 10, 20, 0.5);
       }
-      .ring {
+      /* a quiet pulse that says "tap me", and the button itself */
+      .halo {
         position: absolute;
-        inset: -14%;
-        width: 128%;
-        height: 128%;
-        transform: rotate(-90deg);
+        left: 50%;
+        top: 57.5%;
+        width: 38%;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
         pointer-events: none;
+        animation: halo 2.8s var(--ease-io) infinite;
       }
-      .ring circle {
-        fill: none;
-        stroke-width: 2.2;
-      }
-      .ring .track {
-        stroke: rgba(180, 150, 106, 0.35);
-      }
-      .ring .fill {
-        stroke: url(#gold);
-        stroke-linecap: round;
-        stroke-dasharray: 1;
-        stroke-dashoffset: 1;
-        transition: stroke-dashoffset 900ms var(--ease-io);
-      }
-      @keyframes breathe {
-        0%,
+      @keyframes halo {
+        0% {
+          box-shadow: 0 0 0 0 rgba(200, 163, 90, 0.5);
+        }
+        70%,
         100% {
-          transform: scale(1);
+          box-shadow: 0 0 0 16px rgba(200, 163, 90, 0);
         }
-        50% {
-          transform: scale(1.045);
-        }
+      }
+      .gate.s-press .halo {
+        animation: none;
+        opacity: 0;
+      }
+      .seal-hit {
+        position: absolute;
+        left: 50%;
+        top: 57.5%;
+        width: 44%;
+        aspect-ratio: 1;
+        transform: translate(-50%, -50%);
+        border: 0;
+        padding: 0;
+        border-radius: 50%;
+        background: none;
+        cursor: pointer;
+        z-index: 3;
+        -webkit-tap-highlight-color: transparent;
+      }
+      /* the frame stays still while the doors move behind it */
+      .casing {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        pointer-events: none;
+        z-index: 2;
       }
       .tap {
-        margin: 16px 0 0;
+        margin: 18px 0 0;
         font-size: 12px;
         font-weight: 600;
         letter-spacing: 0.3em;
         text-transform: uppercase;
         color: var(--maroon);
         animation: breatheText 3.2s var(--ease-io) infinite;
-        transition: opacity var(--t2) var(--ease);
-      }
-      .bloom {
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-        background: radial-gradient(circle at 50% 56%, #fffdf6 0%, #fff4dc 35%, #fbe3cf 70%, #f6d6c9 100%);
-        opacity: 0;
-        transition: opacity 1100ms var(--ease);
-      }
-
-      /* -- the sequence: press → crack → unlatch → open → through -- */
-      .gate.s-press .ring .fill {
-        stroke-dashoffset: 0;
-      }
-      .gate.s-press .seal-body {
-        animation: none;
       }
       .gate.s-press .tap {
         animation: none; /* (its breathing would otherwise keep animating opacity) */
         opacity: 0;
-      }
-      .gate.s-crack .half.l {
-        animation: fallL 1000ms var(--ease-fall) forwards;
-      }
-      .gate.s-crack .half.r {
-        animation: fallR 1000ms var(--ease-fall) 40ms forwards;
-      }
-      .gate.s-crack .ring {
-        opacity: 0;
-        transition: opacity var(--t1) var(--ease);
-      }
-      @keyframes fallL {
-        0% {
-          transform: none;
-        }
-        18% {
-          transform: translate(-6%, -2%) rotate(-7deg);
-        }
-        100% {
-          transform: translate(-42%, 190%) rotate(-48deg);
-          opacity: 0;
-        }
-      }
-      @keyframes fallR {
-        0% {
-          transform: none;
-        }
-        18% {
-          transform: translate(6%, -2%) rotate(7deg);
-        }
-        100% {
-          transform: translate(42%, 200%) rotate(44deg);
-          opacity: 0;
-        }
-      }
-      .gate.s-unlatch .latch {
-        transform: translate(-50%, -260%) rotate(-90deg);
-        opacity: 0;
-      }
-      .gate.s-unlatch .door.left {
-        transition: transform 420ms var(--ease);
-        transform: rotateY(4deg);
-      }
-      .gate.s-unlatch .door.right {
-        transition: transform 420ms var(--ease);
-        transform: rotateY(-4deg);
-      }
-      .gate.s-unlatch .seam {
-        animation: none;
-        opacity: 1;
-      }
-      /* the doors swing inward, away from you, into the light */
-      .gate.s-open .door.left {
-        transition:
-          transform var(--t-door) var(--ease-door),
-          filter var(--t-door) var(--ease-door);
-        transform: rotateY(80deg);
-        filter: drop-shadow(0 6px 10px rgba(110, 50, 50, 0.25)) brightness(0.72);
-      }
-      .gate.s-open .door.right {
-        transition:
-          transform var(--t-door) var(--ease-door),
-          filter var(--t-door) var(--ease-door);
-        transform: rotateY(-80deg);
-        filter: drop-shadow(0 6px 10px rgba(110, 50, 50, 0.25)) brightness(0.72);
-      }
-      .gate.s-open .seam {
-        opacity: 0;
-        transition: opacity var(--t3) var(--ease);
-      }
-      .gate.s-open .rays {
-        opacity: 0.55;
-      }
-      .gate.s-open .gate-stage {
-        transform: scale(1.22);
-      }
-      .gate.s-through .bloom {
-        opacity: 1;
-      }
-      .gate.s-through {
-        opacity: 0;
-        transition: opacity 1300ms var(--ease) 900ms;
       }
       .gate-ctrl {
         position: fixed;
@@ -1745,6 +1699,10 @@
           <stop offset="0" stop-color="#fbe4dc" />
           <stop offset="1" stop-color="#eebcb2" />
         </radialGradient>
+        <linearGradient id="doorShade" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#5a1f30" stop-opacity="0.2" />
+          <stop offset="1" stop-color="#3d1428" stop-opacity="0.85" />
+        </linearGradient>
         <radialGradient id="flameGlow" cx="0.5" cy="0.55" r="0.5">
           <stop offset="0" stop-color="#fff1b8" />
           <stop offset="0.5" stop-color="#f6c460" stop-opacity="0.85" />
@@ -1781,6 +1739,8 @@
           <circle cx="182" cy="330" r="12" fill="none" stroke="url(#gold)" stroke-width="3.2" />
           <circle cx="182" cy="316" r="4.5" fill="url(#gold)" />
           <path d="M200 8 V700" stroke="#b58e4f" stroke-width="2" />
+          <!-- shade: 0 when closed, deeper toward the free edge as the door turns (--shade) -->
+          <path d="M0 700 V236 C0 150 62 120 122 96 C170 76 196 50 200 8 V700 Z" fill="url(#doorShade)" style="opacity: var(--shade, 0)" />
         </symbol>
         <symbol id="henna" viewBox="0 0 260 40">
           <g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
@@ -1839,30 +1799,34 @@
         <div class="bism" role="img" aria-label="Bismillah ir-Rahman ir-Rahim"></div>
         <p class="salaam">Assalamu Alaikum</p>
         <p class="gate-dear"><span class="ink" id="gateDear">Dear Family &amp; Friends</span></p>
-        <div class="doors">
-          <div class="inside" aria-hidden="true"><div class="rays"></div><div id="motes"></div></div>
-          <div class="seam" aria-hidden="true"></div>
-          <div class="door left" aria-hidden="true">
-            <svg viewBox="0 0 200 700"><use href="#doorHalf" /></svg>
+        <div class="portal" id="portal">
+          <div class="opening">
+            <div class="beyond" aria-hidden="true">
+              <div class="ghost-card"></div>
+              <div class="glow"></div>
+              <div id="motes"></div>
+            </div>
+            <div class="leaf left" aria-hidden="true">
+              <svg viewBox="0 0 200 700"><use href="#doorHalf" /></svg>
+              <span class="seal-half"><svg viewBox="0 0 120 120"><use href="#seal" width="120" height="120" /></svg><span class="mono">F&amp;I</span></span>
+            </div>
+            <div class="leaf right" aria-hidden="true">
+              <svg viewBox="0 0 200 700"><g transform="translate(200 0) scale(-1 1)"><use href="#doorHalf" /></g></svg>
+              <span class="seal-half"><svg viewBox="0 0 120 120"><use href="#seal" width="120" height="120" /></svg><span class="mono">F&amp;I</span></span>
+            </div>
           </div>
-          <div class="door right" aria-hidden="true">
-            <svg viewBox="0 0 200 700"><g transform="translate(200 0) scale(-1 1)"><use href="#doorHalf" /></g></svg>
-          </div>
-          <div class="latch" aria-hidden="true"></div>
-          <button class="seal" id="openBtn" type="button" aria-label="Open the invitation">
-            <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="track" cx="60" cy="60" r="56" />
-              <circle class="fill" cx="60" cy="60" r="56" pathLength="1" />
-            </svg>
-            <span class="seal-body" aria-hidden="true">
-              <span class="half l"><svg viewBox="0 0 120 120"><use href="#seal" width="120" height="120" /></svg><span class="mono">F&amp;I</span></span>
-              <span class="half r"><svg viewBox="0 0 120 120"><use href="#seal" width="120" height="120" /></svg><span class="mono">F&amp;I</span></span>
-            </span>
-          </button>
+          <svg class="casing" viewBox="0 0 400 700" aria-hidden="true">
+            <path d="M0 700 V236 C0 150 62 120 122 96 C170 76 196 50 200 8 C204 50 230 76 278 96 C338 120 400 150 400 236 V700" fill="none" stroke="url(#gold)" stroke-width="20" />
+            <path d="M0 700 V236 C0 150 62 120 122 96 C170 76 196 50 200 8 C204 50 230 76 278 96 C338 120 400 150 400 236 V700" fill="none" stroke="#fffaf2" stroke-width="15" />
+            <path d="M0 700 V236 C0 150 62 120 122 96 C170 76 196 50 200 8 C204 50 230 76 278 96 C338 120 400 150 400 236 V700" fill="none" stroke="#d9bf8c" stroke-width="1" />
+            <path d="M-10 700 H410" stroke="url(#gold)" stroke-width="3" />
+            <use href="#star8" x="186" y="-10" width="28" height="28" fill="url(#gold)" />
+          </svg>
+          <span class="halo" aria-hidden="true"></span>
+          <button class="seal-hit" id="openBtn" type="button" aria-label="Open the invitation"></button>
         </div>
         <p class="tap" aria-hidden="true">Tap the seal to open</p>
       </div>
-      <div class="bloom" aria-hidden="true"></div>
     </div>
     <button class="gate-ctrl skip" id="skipBtn" type="button" hidden>Skip</button>
     <button class="gate-ctrl sound" id="soundBtn" type="button" aria-pressed="true" aria-label="Sound">
@@ -2204,29 +2168,6 @@
       function chime() {
         [587.33, 739.99, 880, 1174.66, 1479.98].forEach((f, i) => bell(f, i * 0.18, 3.4, 0.04));
       }
-      function whoosh(dur = 3.2) {
-        const a = ac();
-        if (!a) return;
-        const len = Math.floor(a.sampleRate * dur);
-        const buf = a.createBuffer(1, len, a.sampleRate);
-        const d = buf.getChannelData(0);
-        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-        const src = a.createBufferSource();
-        src.buffer = buf;
-        const f = a.createBiquadFilter();
-        f.type = "bandpass";
-        f.Q.value = 0.7;
-        const t = a.currentTime;
-        f.frequency.setValueAtTime(220, t);
-        f.frequency.exponentialRampToValueAtTime(900, t + dur * 0.8);
-        const g = a.createGain();
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(0.03, t + dur * 0.4);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        src.connect(f).connect(g).connect(a.destination);
-        src.start(t);
-        src.stop(t + dur);
-      }
       const buzz = (ms) => {
         try {
           navigator.vibrate && navigator.vibrate(ms);
@@ -2356,7 +2297,7 @@
         sky.appendChild(s);
       }
       const motes = $("#motes");
-      for (let i = 0; i < 22; i++) {
+      for (let i = 0; i < 12; i++) {
         const m = document.createElement("i");
         m.className = "mote";
         m.style.setProperty("--x", (8 + Math.random() * 84).toFixed(1) + "%");
@@ -2595,14 +2536,42 @@
       });
 
       /* ================= The opening sequence =================
-         press (ring fills) → crack (seal breaks, halves fall) → unlatch (bar lifts,
-         doors give) → open (doors swing in, light and dust spill out, you move closer)
-         → through (light fills the screen) → the card arrives. */
+         press (the seal gives, a glint) → open (the doors swing in, the seal parts,
+         light rises beyond) → push (the view moves through the doorway) → fade
+         (the page takes over). About four seconds; Skip ends it at once. */
       const gate = $("#gate");
+      const portal = $("#portal");
       let stage = "idle";
       let skipped = false;
       const step = (name) => !skipped && gate.classList.add(name);
 
+      // Move through the doorway so the card waiting beyond lands exactly where the
+      // real card settles: when the gate fades, the card is already in place.
+      function aimThroughDoorway() {
+        const card = $("#card");
+        const p = portal.getBoundingClientRect();
+        const g = $(".ghost-card").getBoundingClientRect();
+        const c = card.getBoundingClientRect();
+        let m;
+        try {
+          m = new DOMMatrixReadOnly(getComputedStyle(card).transform);
+        } catch (e) {
+          m = new DOMMatrixReadOnly();
+        }
+        // the card waits slightly low (.js .card); aim for where it settles
+        const cx = c.left + c.width / 2 - m.e;
+        const cy = c.top + c.height / 2 - m.f;
+        let scale = card.offsetWidth / g.width;
+        if (!(scale > 0) || !isFinite(scale)) scale = 2;
+        scale = Math.min(Math.max(scale, 1.4), 3.2);
+        const ox = p.left + p.width / 2;
+        const oy = p.top + p.height / 2;
+        const gx = g.left + g.width / 2;
+        const gy = g.top + g.height / 2;
+        portal.style.setProperty("--px", (cx - ox - scale * (gx - ox)).toFixed(1) + "px");
+        portal.style.setProperty("--py", (cy - oy - scale * (gy - oy)).toFixed(1) + "px");
+        portal.style.setProperty("--ps", scale.toFixed(3));
+      }
       function arrive() {
         document.body.classList.remove("locked");
         $("#mapFrame").src = mapSrc;
@@ -2618,31 +2587,24 @@
         if (stage !== "idle") return;
         stage = "opening";
         $("#skipBtn").hidden = reduceMotion;
-        ac(); // start audio on this tap, as browsers require
         step("s-press");
-        await wait(900);
-        if (skipped) return;
-        step("s-crack");
-        buzz(28);
-        const [x, y] = centre($("#openBtn"));
-        sparkle(x, y, { n: 14 });
         chime();
-        await wait(650);
-        if (skipped) return;
-        step("s-unlatch");
-        buzz(16);
-        await wait(520);
+        buzz(18);
+        await wait(320);
         if (skipped) return;
         step("s-open");
-        whoosh(3.4);
-        setTimeout(() => !skipped && petalShower(), reduceMotion ? 0 : 1200);
-        await wait(2700);
+        await wait(1200);
         if (skipped) return;
-        step("s-through");
-        await wait(700);
-        if (skipped) return;
-        arrive();
+        aimThroughDoorway();
+        step("s-push");
+        setTimeout(() => !skipped && petalShower(), reduceMotion ? 0 : 500);
         await wait(1500);
+        if (skipped) return;
+        arrive(); // the real card comes up beneath the gate…
+        await wait(350);
+        if (skipped) return;
+        step("s-fade"); // …and the gate dissolves away around it
+        await wait(950);
         if (!skipped) finish();
       }
       function skip() {
@@ -2653,7 +2615,7 @@
         finish();
       }
       $("#openBtn").addEventListener("click", openGate);
-      $$(".door").forEach((d) => d.addEventListener("click", openGate));
+      $$(".leaf").forEach((d) => d.addEventListener("click", openGate));
       $("#skipBtn").addEventListener("click", skip);
       document.addEventListener("keydown", (e) => {
         if (stage === "idle" && (e.key === "Enter" || e.key === " ") && !e.target.closest("button")) {

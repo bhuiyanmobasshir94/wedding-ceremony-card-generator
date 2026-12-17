@@ -96,7 +96,7 @@ def test_wishes_form_is_ready_for_netlify():
 
 # --- the opening ------------------------------------------------------------------
 def test_full_opening_sequence(make_page):
-    """press → crack → unlatch → open → through → gone, slow enough to feel, quick enough to wait for."""
+    """press → open → through the doorway → fade → gone: one continuous movement of about four seconds."""
     p = make_page("v2/")
     page = p.open("?to=Mr.%20Rahim%20Uddin")
     page.wait_for_timeout(300)
@@ -108,31 +108,61 @@ def test_full_opening_sequence(make_page):
         for c in classes:
             seen.setdefault(c, round(time.monotonic() - t0, 2))
         page.wait_for_timeout(40)
-    order = ["s-press", "s-crack", "s-unlatch", "s-open", "s-through", "gone"]
+    order = ["s-press", "s-open", "s-push", "s-fade", "gone"]
     assert all(s in seen for s in order), seen
     times = [seen[s] for s in order]
     assert times == sorted(times), seen
-    assert seen["s-crack"] >= 0.8, "the ring should take a moment to fill"
-    assert 3.5 <= seen["s-through"] - seen["s-open"] + seen["s-open"] - seen["s-crack"] <= 5.5, seen
-    assert 5.5 <= seen["gone"] <= 8.5, f"the whole opening took {seen['gone']}s"
+    assert 0.2 <= seen["s-open"] - seen["s-press"] <= 0.7, "the seal gives a little before the doors move"
+    assert 1.0 <= seen["s-push"] - seen["s-open"] <= 1.7, "the doors are well open before the view moves in"
+    assert 3.5 <= seen["gone"] <= 6.0, f"the whole opening took {seen['gone']}s"
     assert not page.evaluate("document.body.classList.contains('locked')")
     assert page.is_hidden("#gate") and page.is_hidden("#skipBtn")
     assert page.locator("#petals .petal").count() > 10
     assert p.errors == []
 
 
-def test_doors_swing_inward_slowly(make_page):
+LEFT_LEAF_TURN = "Math.round(new DOMMatrix(getComputedStyle(document.querySelector('.leaf.left')).transform).m13 * 1000)"
+
+
+def test_doors_swing_inward_in_one_movement(make_page):
     p = make_page("v2/")
     page = p.open()
+    frame = page.locator(".casing").bounding_box()
     page.click("#openBtn", force=True)
     page.wait_for_function("document.getElementById('gate').classList.contains('s-open')", timeout=4000)
-    page.wait_for_timeout(1000)
-    early = page.evaluate("Math.round(new DOMMatrix(getComputedStyle(document.querySelector('.door.left')).transform).m13 * 1000)")
-    page.wait_for_timeout(2400)
-    late = page.evaluate("Math.round(new DOMMatrix(getComputedStyle(document.querySelector('.door.left')).transform).m13 * 1000)")
+    page.wait_for_timeout(900)
+    early = page.evaluate(LEFT_LEAF_TURN)
+    # the frame stays where it is while the doors move behind it
+    assert page.locator(".casing").bounding_box() == frame
+    page.wait_for_timeout(2200)
+    late = page.evaluate(LEFT_LEAF_TURN)
     # m13 = -sin(angle): the left door turns away from the viewer, gathering speed then settling
     assert 0 > early > late, (early, late)
-    assert late <= -900, f"door should end near 80°, m13={late / 1000}"
+    assert late <= -900, f"door should end near 74°, m13={late / 1000}"
+    # each half of the wax seal travels with its own door
+    assert page.locator(".leaf.left .seal-half").count() == 1
+    assert page.locator(".leaf.right .seal-half").count() == 1
+
+
+@pytest.mark.parametrize("viewport", [(390, 844), (1280, 800)])
+def test_view_lands_on_the_card(make_page, viewport):
+    """The card seen through the doorway ends exactly where the real card settles."""
+    p = make_page("v2/", viewport=viewport)
+    page = p.open()
+    page.click("#openBtn", force=True)
+    page.wait_for_function("document.getElementById('gate').classList.contains('s-fade')", timeout=6000)
+    page.wait_for_timeout(450)
+    gx, gy, gw, cx, cy, cw = page.evaluate(
+        """() => {
+            const g = document.querySelector('.ghost-card').getBoundingClientRect();
+            const card = document.getElementById('card');
+            const c = card.getBoundingClientRect();
+            const m = new DOMMatrixReadOnly(getComputedStyle(card).transform);
+            return [g.left + g.width / 2, g.top + g.height / 2, g.width,
+                    c.left + c.width / 2 - m.e, c.top + c.height / 2 - m.f, card.offsetWidth];
+        }"""
+    )
+    assert abs(gx - cx) <= 3 and abs(gy - cy) <= 3 and abs(gw - cw) <= 3, (gx, gy, gw, cx, cy, cw)
 
 
 def test_skip_finishes_the_opening_at_once(make_page):
@@ -384,8 +414,8 @@ def test_layout_fits(v2, viewport):
     page = p.open("?to=Professor%20Dr.%20Mohammad%20Abdullah%20Al%20Mamun%20Chowdhury%20%26%20Family")
     page.evaluate("document.fonts.ready")
     w, h = viewport
-    doors = page.locator(".doors").bounding_box()
-    assert doors["x"] >= 0 and doors["x"] + doors["width"] <= w and doors["y"] + doors["height"] <= h, doors
+    doors = page.locator(".portal").bounding_box()
+    assert doors["x"] >= 0 and doors["x"] + doors["width"] <= w and doors["y"] >= 0 and doors["y"] + doors["height"] <= h, doors
     assert page.locator(".tap").bounding_box()["y"] + 20 <= h
     for ctrl in ("#soundBtn",):
         box = page.locator(ctrl).bounding_box()
